@@ -140,6 +140,53 @@ async def test_page_filter_merges_into_existing_script(tmp_path: Path) -> None:
     assert "a single loop" in merged
     assert "Welcome." in merged
     assert merged.count("## Slide ") == 2
+    assert merged.count("\n---\n") == original.count("\n---\n")
+
+
+@pytest.mark.asyncio
+async def test_page_filter_restores_missing_separators(tmp_path: Path) -> None:
+    document = parse_plan(PLAN)
+    client = _client([COVER_BODY, CONTENT_BODY])
+    original, _ = await write_script(
+        client,
+        document,
+        idea="",
+        facts="",
+        standards="standards",
+        prompt_dir=tmp_path / "first",
+    )
+    broken = original.replace("---\n\n## Slide 2", "## Slide 2", 1)
+    client.complete_text_parallel = AsyncMock(return_value=[COVER_BODY])  # type: ignore[method-assign]
+    merged, _ = await write_script(
+        client,
+        document,
+        idea="",
+        facts="",
+        standards="standards",
+        prompt_dir=tmp_path / "second",
+        page_filter={1},
+        existing_script=broken,
+    )
+    assert merged.count("\n---\n") == original.count("\n---\n")
+    assert "---\n\n## Slide 2" in merged
+
+
+@pytest.mark.asyncio
+async def test_bold_label_lines_count_as_bullets(tmp_path: Path) -> None:
+    document = parse_plan(PLAN)
+    undashed = CONTENT_BODY.replace("- **", "**")
+    assert check_slide_body(undashed, document.slides[1]) == []
+    client = _client([COVER_BODY, undashed])
+    script, drafts = await write_script(
+        client,
+        document,
+        idea="",
+        facts="",
+        standards="standards",
+        prompt_dir=tmp_path,
+    )
+    assert not any(draft.failed for draft in drafts)
+    assert "- **Repeat:** Each pass is short" in script
 
 
 @pytest.mark.asyncio

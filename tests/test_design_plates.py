@@ -229,6 +229,26 @@ def test_classify_slide_role_two_tone_routing() -> None:
     assert classify_slide_role(marked, position=1, total=4) == "transition"
 
 
+@pytest.mark.parametrize(
+    "title",
+    ["Thank You", "Thanks!", "Q&A", "Any Questions?", "The End", "Wrap-up", "Thank You & Questions"],
+)
+def test_closing_titles_mid_deck_are_ending(title: str) -> None:
+    assert classify_slide_role(Slide(3, title, "x"), position=2, total=5) == "ending"
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Three Questions Decide Whether an Agent Is Useful",
+        "A Tool Error Is Feedback, Not the End",
+        "Closing the Loop Takes Measurement",
+    ],
+)
+def test_message_titles_with_closing_words_stay_content(title: str) -> None:
+    assert classify_slide_role(Slide(3, title, "x"), position=2, total=5) == "content"
+
+
 def test_classify_slide_role_rejects_bad_position() -> None:
     slide = Slide(1, "Cover Title", "opener")
     with pytest.raises(ValueError, match="out of range"):

@@ -28,6 +28,7 @@ from src.core.export import (
 from src.core.resolve import PathResolveError, resolve_patterns
 from src.core.parser import Slide, extract_global_style, parse_markdown
 from src.core.roles import SlideRole, classify_slide_role
+from src.core.validate import CJK_CHAR_PATTERN
 from src.design.plates import select_style_paths_for_role
 
 # Constants
@@ -104,6 +105,12 @@ def _clean_slide_content(content: str) -> str:
     text = SPEECH_TAG_PATTERN.sub("", text)
     text = RULE_LINE_PATTERN.sub("", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
+
+
+def _on_slide_language(title: str, content: str) -> str:
+    """English or Chinese, from the words this slide will actually show."""
+    cjk = len(CJK_CHAR_PATTERN.findall(f"{title}\n{content}"))
+    return "Chinese" if cjk >= 8 else "English"
 
 
 def _visual_focus(content: str, max_chars: int = VISUAL_FOCUS_MAX_CHARS) -> str:
@@ -358,6 +365,7 @@ class SlideImageGenerator:
         slide_reference_paths = slide_reference_paths or []
         rest, visual_tag = _split_visual(slide.content)
         clean_content = _clean_slide_content(rest)
+        language = _on_slide_language(slide.title, clean_content)
 
         role_block = ""
         if role is not None:
@@ -377,7 +385,9 @@ class SlideImageGenerator:
                 "as the references (shared accents/motifs) while keeping the correct two-tone "
                 "background for its role.\n"
                 "4. **Adapt Content**: Keep the references' visual LOOK but replace all content "
-                "with the new slide's text, diagrams, and narrative."
+                "with the new slide's text, diagrams, and narrative. Words printed on the "
+                f"references are sample placeholders in any language; do not copy them. "
+                f"On-slide language is {language}."
             )
         if global_style:
             text_style_block = (
@@ -495,6 +505,7 @@ If a `[Visual: ...]` instruction exists for this slide, treat it as the **author
 - NO watermarks, AI-generation stamps, or fake brand logos.
 - NO page totals: show at most this slide's own page number, only when the [Visual:] asks for it — never "N/total" or "N of M".
 - NO new facts: every number, name, and term on the slide matches the slide content exactly.
+- On-slide language is {language}. Every title, label, eyebrow, footer, and caption is {language}.
 {person_constraint}"""
 
         visual_instruction = f"\n**STRICT VISUAL INSTRUCTION**: {visual_tag}" if visual_tag else ""
@@ -505,6 +516,7 @@ If a `[Visual: ...]` instruction exists for this slide, treat it as the **author
 {clean_content}
 {visual_instruction}
 {reference_summary}
+**On-slide language**: {language}. Keep the title and every label in {language}. Do not translate them, and do not reuse sample words from a style reference.
 **On-slide text**: Keep the slide title's wording exactly (a `Roadmap:` prefix may become a small eyebrow). Turn bullets into short labels of a few words. Never render markdown symbols (`**`, list dashes, backticks), takeaway prefixes such as `Core insight:`, or tag names such as `[Visual:]`.
 
 Render a single polished slide image. The visual composition must tell this slide's content at a glance; on-slide text supports and labels, it does not duplicate the visual.

@@ -17,8 +17,13 @@ PROGRESS_MARKER_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"progress bar\s*\d+\s*/\s*\d+|\bact\s+\d+\s+of\s+\d+\b",
     re.IGNORECASE,
 )
+_CLOSING_PHRASE: Final[str] = (
+    r"(?:(?:any|the|final)\s+)?"
+    r"(?:thank\s*you|thanks|q\s*&\s*a|questions?|discussion|closing(?:\s+remarks)?"
+    r"|end(?:ing)?|wrap[\s-]?up)"
+)
 ENDING_TITLE_PATTERN: Final[re.Pattern[str]] = re.compile(
-    r"\b(thank\s*you|thanks|q\s*&\s*a|questions?|closing|end(?:ing)?|wrap[\s-]?up)\b",
+    rf"^\s*{_CLOSING_PHRASE}(?:\s*(?:&|and|/|,|[-–—])\s*{_CLOSING_PHRASE})*\s*[!?.]*\s*$",
     re.IGNORECASE,
 )
 

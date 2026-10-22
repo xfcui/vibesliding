@@ -18,7 +18,8 @@ REFERENCE_PATTERN = re.compile(
     r"\[(?:Reference(?:\s+(?:Images?|Photos?))?|Refs?)\s*:.*?\]",
     re.IGNORECASE | re.DOTALL,
 )
-BULLET_PATTERN = re.compile(r"^[-*]\s+\S", re.MULTILINE)
+BULLET_PATTERN = re.compile(r"^(?:[-*]\s+\S|\*\*\S)", re.MULTILINE)
+SEPARATOR_PATTERN = re.compile(r"(?:\n\s*---\s*)+$")
 BULLET_RANGES = {
     "hook": (6, 6),
     "content": (6, 6),
@@ -88,7 +89,7 @@ def _canonical_body(text: str, slide: PlanSlide) -> str:
     without_visual, visual = _extract_tag(VISUAL_PATTERN, cleaned)
     without_speech, speech = _extract_tag(SPEECH_PATTERN, without_visual)
     bullets = [
-        line.strip()
+        f"- {line.strip()}" if line.strip().startswith("**") else line.strip()
         for line in without_speech.splitlines()
         if BULLET_PATTERN.match(line.strip())
     ]
@@ -143,7 +144,7 @@ def merge_script(existing: str, drafts: list[SlideDraft], document: PlanDocument
     for position, match in enumerate(headers):
         start = match.start()
         end = headers[position + 1].start() if position + 1 < len(headers) else script_end
-        block = existing[start:end].strip()
+        block = SEPARATOR_PATTERN.sub("", existing[start:end].strip())
         index = position + 1
         draft = by_index.get(index)
         if draft is None:
@@ -151,6 +152,8 @@ def merge_script(existing: str, drafts: list[SlideDraft], document: PlanDocument
         else:
             pieces.append(f"## Slide {draft.index}: {draft.title}\n{draft.body}")
         pieces.append("")
+        if position + 1 < len(headers):
+            pieces.extend(["---", ""])
     text = "\n".join(pieces).rstrip()
     appendix = kept_appendix or document.appendix.strip()
     if appendix:

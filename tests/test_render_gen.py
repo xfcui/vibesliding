@@ -95,6 +95,28 @@ def test_build_prompt_has_on_slide_text_rule(generator):
     assert "On-slide text" in user_p
     assert "Core insight:" in user_p
 
+
+def test_build_prompt_locks_language_to_slide_text(generator):
+    english = Slide(
+        index=2,
+        title="Five Computers in a Fridge",
+        content="- **Why:** People want an agent that stays on\n[Visual: an open refrigerator]",
+    )
+    user_en, sys_en = generator._build_prompt(
+        english, "Deck map", with_style_reference=True
+    )
+    assert "**On-slide language**: English" in user_en
+    assert "On-slide language is English" in sys_en
+    assert "do not copy them" in sys_en.lower()
+
+    chinese = Slide(
+        index=2,
+        title="五台电脑放进冰箱",
+        content="- **原因：** 人们希望智能体一直开着\n[Visual: an open refrigerator]",
+    )
+    user_zh, _sys_zh = generator._build_prompt(chinese, "Deck map")
+    assert "**On-slide language**: Chinese" in user_zh
+
 def test_extract_global_style(generator):
     slides = [
         Slide(index=1, title="Global Visual Requirements", content="Style content"),
