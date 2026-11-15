@@ -20,9 +20,13 @@ from src.core.paths import (
     script_path_for_slides,
 )
 from src.core.validate import (
+    CONTENT_SPEECH_SECONDS,
+    NONCONTENT_SPEECH_SECONDS,
     balance_warnings,
     load_outline_standards,
+    measure_slide_balance,
     speech_warnings,
+    total_speech_seconds,
     validate_outline,
 )
 from src.plan.cli import content_count_from_name
@@ -88,6 +92,7 @@ def main(
         raise click.UsageError(str(exc)) from exc
 
     idea = _optional_text(work_dir / IDEA_FILENAME, "Idea file")
+    design_brief = _quiet_optional_text(work_dir / DESIGN_BRIEF_FILENAME)
     document = parse_plan(plan_text)
     try:
         page_filter = parse_page_spec(page)
@@ -130,6 +135,7 @@ def main(
             facts=facts,
             standards=load_outline_standards(),
             prompt_dir=work_dir / WRITE_PROMPTS_DIRNAME,
+            design_brief=design_brief,
             text_model=config.txt_model,
             page_filter=page_filter,
             existing_script=existing,
@@ -143,8 +149,29 @@ def main(
     script_path.write_text(script, encoding="utf-8")
     click.echo(f"Saved script: {script_path.resolve()}")
 
+    rows = measure_slide_balance(script)
+    total_sec = total_speech_seconds(script)
+    mins, secs = divmod(round(total_sec), 60)
+    click.echo(
+        f"Estimated narration (1.0x): {mins:d}:{secs:02d} ({total_sec:.0f}s across {len(rows)} slide(s))"
+    )
+
+    per_slide_targets = {
+        slide.index: slide.speech_target
+        for slide in document.slides
+        if slide.speech_target is not None
+    }
+    timing = document.timing
     script_warnings = (
-        validate_outline(script).warnings + balance_warnings(script) + speech_warnings(script)
+        validate_outline(script).warnings
+        + balance_warnings(script)
+        + speech_warnings(
+            script,
+            content_seconds=timing.content_range or CONTENT_SPEECH_SECONDS,
+            noncontent_seconds=timing.noncontent_range or NONCONTENT_SPEECH_SECONDS,
+            max_total_seconds=timing.max_total_seconds,
+            per_slide_targets=per_slide_targets or None,
+        )
     )
     if script_warnings:
         click.echo(
@@ -183,6 +210,12 @@ def _optional_text(path: Path, label: str) -> str:
     if not text:
         click.echo(f"Warning: {label} is empty: {path}", err=True)
     return text
+
+
+def _quiet_optional_text(path: Path) -> str:
+    if not path.is_file():
+        return ""
+    return path.read_text(encoding="utf-8").strip()
 
 
 if __name__ == "__main__":

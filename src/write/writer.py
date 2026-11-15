@@ -7,12 +7,23 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from src.core.api_client import OpenRouterClient
-from src.core.validate import PAGE_NUMBER_PATTERN, SLIDE_HEADER_PATTERN, strip_code_fences
+from src.core.validate import (
+    MESSAGE_BULLET_PATTERN,
+    PAGE_NUMBER_PATTERN,
+    SLIDE_HEADER_PATTERN,
+    strip_code_fences,
+)
 from src.plan.parse import PlanDocument, PlanSlide
 from src.write.prompts import CONTENT_ROLES, build_system_prompt, build_user_prompt
 
 VISUAL_PATTERN = re.compile(r"\[Visual\s*:\s*(.*?)\]", re.IGNORECASE | re.DOTALL)
 SPEECH_PATTERN = re.compile(r"\[Speech\s*:\s*(.*?)\]", re.IGNORECASE | re.DOTALL)
+# A model sometimes closes the tag immediately and puts the body after it:
+# `[Visual:] art direction` / `[Speech:] narration`.
+_NEXT_TAG_PATTERN = re.compile(
+    r"\[(?:Visual|Speech|Styles?|Reference(?:\s+(?:Images?|Photos?))?|Refs?)\s*:",
+    re.IGNORECASE,
+)
 STYLE_PATTERN = re.compile(r"\[Styles?\s*:\s*.*?\]", re.IGNORECASE | re.DOTALL)
 REFERENCE_PATTERN = re.compile(
     r"\[(?:Reference(?:\s+(?:Images?|Photos?))?|Refs?)\s*:.*?\]",
@@ -47,8 +58,32 @@ def _extract_tag(pattern: re.Pattern[str], text: str) -> tuple[str, str]:
         return text, ""
     chosen = matches[-1]
     value = chosen.group(1).strip()
-    stripped = text[: chosen.start()] + text[chosen.end() :]
+    if value:
+        stripped = text[: chosen.start()] + text[chosen.end() :]
+        return stripped.strip(), value
+    # `[Visual:]` / `[Speech:]` with the body written after the closing bracket.
+    after = text[chosen.end() :]
+    nxt = _NEXT_TAG_PATTERN.search(after)
+    if nxt:
+        value = after[: nxt.start()].strip()
+        stripped = text[: chosen.start()] + after[nxt.start() :]
+    else:
+        value = after.strip()
+        stripped = text[: chosen.start()]
     return stripped.strip(), value
+
+
+def _extract_bullets(text: str) -> list[str]:
+    bullets: list[str] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not BULLET_PATTERN.match(stripped):
+            continue
+        if stripped.startswith("**"):
+            bullets.append(stripped)
+        else:
+            bullets.append(stripped[1:].strip())
+    return bullets
 
 
 def check_slide_body(text: str, slide: PlanSlide) -> list[str]:
@@ -59,12 +94,14 @@ def check_slide_body(text: str, slide: PlanSlide) -> list[str]:
     speeches = list(SPEECH_PATTERN.finditer(cleaned))
     without_visual, visual = _extract_tag(VISUAL_PATTERN, cleaned)
     without_speech, _speech = _extract_tag(SPEECH_PATTERN, without_visual)
-    bullets = BULLET_PATTERN.findall(without_speech)
+    bullets = _extract_bullets(without_speech)
     role = slide.role or "content"
     low, high = BULLET_RANGES.get(role, (3, 4))
     if not low <= len(bullets) <= high:
         expected = f"exactly {low}" if low == high else f"{low}-{high}"
         reasons.append(f"{len(bullets)} bullets, expected {expected}")
+    elif role in CONTENT_ROLES and not MESSAGE_BULLET_PATTERN.match(bullets[0]):
+        reasons.append("first bullet on content slide must start with '- **Message:**'")
     if len(visuals) != 1:
         reasons.append(f"{len(visuals)} [Visual:] tags, expected exactly 1")
     if len(speeches) != 1:
@@ -181,6 +218,7 @@ async def write_script(
     facts: str,
     standards: str,
     prompt_dir: Path,
+    design_brief: str = "",
     text_model: str | None = None,
     page_filter: set[int] | None = None,
     existing_script: str | None = None,
@@ -198,7 +236,13 @@ async def write_script(
 
     prompts: list[tuple[str, str]] = []
     for slide in selected:
-        system_prompt = build_system_prompt(standards, slide)
+        system_prompt = build_system_prompt(
+            standards,
+            slide,
+            timing=document.timing,
+            style_brief=design_brief,
+            idea=idea,
+        )
         user_prompt = build_user_prompt(document, slide, idea=idea, facts=facts)
         save_write_prompt(prompt_dir, slide.index, system_prompt, user_prompt)
         prompts.append((user_prompt, system_prompt))

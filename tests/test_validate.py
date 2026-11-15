@@ -205,14 +205,44 @@ class TestSpeechLength:
     def test_speech_seconds_excludes_separator_and_bracket(self) -> None:
         rows = measure_slide_balance(_speech_deck("word " * 250, "word " * 75))
         assert rows[1].speech_words == 250
-        assert rows[1].speech_seconds == pytest.approx(100.0)
+        assert rows[1].speech_seconds == pytest.approx(100.4)
 
     def test_chinese_speech_counts_characters_at_half_a_word(self) -> None:
         rows = measure_slide_balance(_speech_deck("训练" * 200, "word " * 75))
-        assert rows[1].speech_seconds == pytest.approx(80.0)
+        assert rows[1].speech_seconds == pytest.approx(86.4)
+
+    def test_calibrated_speech_accounts_for_acronyms_digits_and_pauses(self) -> None:
+        from src.core.validate import estimate_speech_seconds
+
+        plain = estimate_speech_seconds("实验使用二十微摩尔纯化酶测定普伐他汀")
+        technical = estimate_speech_seconds("实验使用20%的CYP105D7，在30°C测定12小时。")
+        assert technical > plain
 
     def test_speech_in_range_passes(self) -> None:
         assert speech_warnings(_speech_deck("word " * 250, "word " * 75)) == []
+
+    def test_speech_custom_range_and_max_total_cap(self) -> None:
+        deck = _speech_deck("word " * 60, "word " * 40).replace(
+            "\"word \"", "word "
+        )
+        # Keep Slide 3 within noncontent_seconds=(15, 25) as well.
+        deck = deck.replace("word " * 75, "word " * 45)
+        assert (
+            speech_warnings(
+                deck,
+                content_seconds=(20.0, 30.0),
+                noncontent_seconds=(15.0, 25.0),
+                max_total_seconds=90.0,
+            )
+            == []
+        )
+        capped = speech_warnings(
+            deck,
+            content_seconds=(20.0, 30.0),
+            noncontent_seconds=(15.0, 25.0),
+            max_total_seconds=50.0,
+        )
+        assert any("Total deck speech runs long" in w for w in capped)
 
     def test_short_content_speech_warns(self) -> None:
         warnings = speech_warnings(_speech_deck("word " * 100, "word " * 75))

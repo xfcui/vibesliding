@@ -494,3 +494,38 @@ def test_build_prompt_has_no_article_block(generator) -> None:
         "Outline context",
     )
     assert "REFERENCE ARTICLES" not in sys_p
+
+
+def test_build_prompt_parses_topic_colon_title_and_lead_message(generator) -> None:
+    slide = Slide(
+        index=2,
+        title="Discovery: Matched Counts First",
+        content="- **Message:** Cold-seep candidates produce more hits after matching counts.\n- **Point:** Detail\n[Visual: Flat schematic. Slide number: 2]",
+    )
+    user_p, sys_p = generator._build_prompt(
+        slide,
+        "Deck map",
+        global_style="- **Theme:** #FFFFFF\n- **Fonts:** Source Serif 4 36pt",
+        role="content",
+    )
+    assert "never substitute sans-serif for a requested serif title" in sys_p
+    assert "Render `Discovery` as the small eyebrow" in user_p
+    assert "`Matched Counts First` as the main slide heading" in user_p
+    assert "Cold-seep candidates produce more hits after matching counts." in user_p
+
+
+def test_build_prompt_localizes_roadmap_eyebrow(generator) -> None:
+    zh_slide = Slide(
+        index=3,
+        title="Roadmap: 先比阳性比例再比生成量",
+        content="- **路线：** 第一节\n[Visual: 路线图, progress bar 1/2]",
+    )
+    user_zh, _ = generator._build_prompt(zh_slide, "Deck map", role="transition")
+    assert "研究路线" in user_zh
+    en_slide = Slide(
+        index=3,
+        title="Roadmap: Match Counts First",
+        content="- **Stop:** Section 1\n[Visual: roadmap, progress bar 1/2]",
+    )
+    user_en, _ = generator._build_prompt(en_slide, "Deck map", role="transition")
+    assert "ROADMAP" in user_en

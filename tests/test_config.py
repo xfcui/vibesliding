@@ -273,6 +273,50 @@ def test_load_write_config_uses_openrouter_proxy(tmp_path: Path) -> None:
     assert c.proxy == "socks5://127.0.0.1:1080"
 
 
+def test_load_present_tts_config_prefers_openrouter_section(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from src.core.config import OpenRouterTtsConfig, load_present_tts_config
+
+    monkeypatch.delenv("OPENROUTER_TTS_MODEL", raising=False)
+    monkeypatch.delenv("MINIMAX_TTS_MODEL", raising=False)
+    monkeypatch.delenv("OPENROUTER_TTS_VOICE", raising=False)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_PROXY", raising=False)
+    monkeypatch.delenv("OPENROUTER_USE_PROXY", raising=False)
+    monkeypatch.delenv("OPENROUTER_MAX_CONCURRENT", raising=False)
+    env = tmp_path / ".env"
+    env.write_text(
+        "provider = openrouter\n"
+        "max_concurrent = 8\n"
+        "proxy = http://127.0.0.1:8080\n\n"
+        "[openrouter]\n"
+        "api_key = sk-or-test\n"
+        "tts_model = google/gemini-3.8-flash-tts\n"
+        "use_proxy = true\n\n"
+        "[minimax]\n"
+        "api_key = mm-key\n"
+        "tts_model = speech-2.8-turbo\n"
+        "tts_voice = test-voice\n",
+        encoding="utf-8",
+    )
+    config = load_present_tts_config(config_path=env)
+    assert isinstance(config, OpenRouterTtsConfig)
+    assert config.tts_model == "google/gemini-3.8-flash-tts"
+    assert config.tts_voice == "Charon"
+    assert config.api_key == "sk-or-test"
+    assert config.proxy == "http://127.0.0.1:8080"
+    assert config.max_concurrent == 8
+
+    pinned = load_present_tts_config(
+        config_path=env,
+        tts_model_override="speech-2.8-hd",
+        tts_voice_override="named-voice",
+    )
+    assert pinned.tts_model == "speech-2.8-hd"
+    assert pinned.tts_voice == "named-voice"
+
+
 def test_load_minimax_tts_config_reads_unified_section(tmp_path: Path) -> None:
     from src.core.config import load_minimax_tts_config
 

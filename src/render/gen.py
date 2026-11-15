@@ -28,7 +28,7 @@ from src.core.export import (
 from src.core.resolve import PathResolveError, resolve_patterns
 from src.core.parser import Slide, extract_global_style, parse_markdown
 from src.core.roles import SlideRole, classify_slide_role
-from src.core.validate import CJK_CHAR_PATTERN
+from src.core.validate import CJK_CHAR_PATTERN, is_topic_colon_title
 from src.design.plates import select_style_paths_for_role
 
 # Constants
@@ -107,10 +107,47 @@ def _clean_slide_content(content: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+_LEAD_MESSAGE_PATTERN: Final[re.Pattern[str]] = re.compile(
+    r"^\s*[-*]\s+\*\*Message\s*[:：]\*\*\s*(.+)$",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
 def _on_slide_language(title: str, content: str) -> str:
     """English or Chinese, from the words this slide will actually show."""
     cjk = len(CJK_CHAR_PATTERN.findall(f"{title}\n{content}"))
     return "Chinese" if cjk >= 8 else "English"
+
+
+def _extract_lead_message(clean_content: str) -> str:
+    """Return the ``- **Message:** ...`` lead line when present, else empty."""
+    match = _LEAD_MESSAGE_PATTERN.search(clean_content)
+    return match.group(1).strip() if match else ""
+
+
+def _title_guidance(
+    title: str,
+    *,
+    role: SlideRole | None,
+    language: str,
+) -> str:
+    """Describe how to typeset the slide title, eyebrow, and prefix."""
+    stripped = title.strip()
+    if role == "transition" and stripped.lower().startswith("roadmap:"):
+        eyebrow = "研究路线" if language == "Chinese" else "ROADMAP"
+        section_msg = stripped.split(":", 1)[1].strip()
+        return (
+            f"Render the `Roadmap:` prefix as a small {language} eyebrow `{eyebrow}` "
+            f"and keep the roadmap title `{section_msg}` exactly."
+        )
+    if role == "content" and is_topic_colon_title(stripped):
+        sep = "：" if "：" in stripped else ":"
+        general, specific = (part.strip() for part in stripped.split(sep, 1))
+        return (
+            f"Render `{general}` as the small eyebrow (or topic prefix) and "
+            f"`{specific}` as the main slide heading."
+        )
+    return "Keep the slide title's wording exactly."
 
 
 def _visual_focus(content: str, max_chars: int = VISUAL_FOCUS_MAX_CHARS) -> str:
@@ -480,9 +517,13 @@ If a `[Visual: ...]` instruction exists for this slide, treat it as the **author
 
 # CORE STANDARDS
 1. **Aspect Ratio**: Strictly 16:9 landscape. No square or portrait crops.
-2. **Typography**: Professional sans-serif. Titles 60 pt+ bold, body 24 pt+. Every character must be crisp, correctly spelled, and fully legible at presentation distance.
+2. **Typography**: {
+            "Follow the exact font families, weights, and sizes in TEXT STYLE SPEC (never substitute sans-serif for a requested serif title). Every character must be crisp, correctly spelled, and fully legible at presentation distance."
+            if global_style
+            else "Professional sans-serif. Titles 60 pt+ bold, body 24 pt+. Every character must be crisp, correctly spelled, and fully legible at presentation distance."
+        }
 3. **Safe Margins**: 5 % padding on all edges. No content touching or bleeding off the frame.
-4. **Visual Hierarchy**: Title → key visual/diagram → supporting text, in that prominence order.
+4. **Visual Hierarchy**: Title → lead message subtitle → key visual/diagram → supporting text, in that prominence order.
 5. **Separation**: Text never overlaps graphics, icons, or diagram elements.
 6. **Cohesion**: This slide must look like it belongs in the same deck as every other slide.
 {role_block}
@@ -509,6 +550,14 @@ If a `[Visual: ...]` instruction exists for this slide, treat it as the **author
 {person_constraint}"""
 
         visual_instruction = f"\n**STRICT VISUAL INSTRUCTION**: {visual_tag}" if visual_tag else ""
+        lead_message = _extract_lead_message(clean_content)
+        title_guidance = _title_guidance(slide.title, role=role, language=language)
+        message_guidance = (
+            f" Render the lead message as one clean subtitle line directly under the title rule "
+            f"(never print `Message:` or `主旨:`): {lead_message}"
+            if lead_message
+            else ""
+        )
 
         user_prompt = f"""GENERATE SLIDE {slide.index}: "{slide.title}"
 
@@ -517,7 +566,7 @@ If a `[Visual: ...]` instruction exists for this slide, treat it as the **author
 {visual_instruction}
 {reference_summary}
 **On-slide language**: {language}. Keep the title and every label in {language}. Do not translate them, and do not reuse sample words from a style reference.
-**On-slide text**: Keep the slide title's wording exactly (a `Roadmap:` prefix may become a small eyebrow). Turn bullets into short labels of a few words. Never render markdown symbols (`**`, list dashes, backticks), takeaway prefixes such as `Core insight:`, or tag names such as `[Visual:]`.
+**On-slide text**: {title_guidance}{message_guidance} Turn supporting bullets into short labels of a few words. Never render markdown symbols (`**`, list dashes, backticks), label prefixes such as `Message:` or `Core insight:`, or tag names such as `[Visual:]`.
 
 Render a single polished slide image. The visual composition must tell this slide's content at a glance; on-slide text supports and labels, it does not duplicate the visual.
 """

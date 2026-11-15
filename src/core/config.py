@@ -91,6 +91,17 @@ class MiniMaxTtsConfig:
 
 
 @dataclass
+class OpenRouterTtsConfig:
+    """Configuration for OpenRouter text-to-speech (``POST /audio/speech``)."""
+
+    api_key: str | None
+    tts_model: str
+    tts_voice: str
+    proxy: str | None
+    max_concurrent: int
+
+
+@dataclass
 class WriteConfig:
     """Configuration for the write stage (text model)."""
 
@@ -143,6 +154,8 @@ def _load_openrouter_from_parser(parser: ConfigParser) -> dict[str, str | int | 
         "proxy": None,
         "img_model": None,
         "txt_model": None,
+        "tts_model": None,
+        "tts_voice": None,
         "max_concurrent": None,
         "use_proxy": None,
     }
@@ -155,6 +168,8 @@ def _load_openrouter_from_parser(parser: ConfigParser) -> dict[str, str | int | 
         "proxy",
         "img_model",
         "txt_model",
+        "tts_model",
+        "tts_voice",
         "use_proxy",
     ):
         value = section.get(key, "").strip()
@@ -594,7 +609,19 @@ def load_write_config(
 
 
 DEFAULT_MINIMAX_TTS_MODEL: Final[str] = "speech-2.8-hd"
-DEFAULT_MINIMAX_TTS_VOICE: Final[str] = "Chinese (Mandarin)_Lyrical_Voice"
+DEFAULT_MINIMAX_TTS_VOICE: Final[str] = "Chinese (Mandarin)_Male_Announcer"
+DEFAULT_OPENROUTER_TTS_MODEL: Final[str] = "google/gemini-3.8-flash-tts"
+DEFAULT_OPENROUTER_TTS_VOICE: Final[str] = "Charon"
+
+
+def openrouter_tts_model(model: str) -> bool:
+    """OpenRouter speech slugs are ``provider/model``. Native MiniMax slugs have no slash."""
+    return "/" in model.strip()
+
+
+def _section_str(section: dict[str, str | int | None], key: str) -> str | None:
+    value = section.get(key)
+    return value if isinstance(value, str) else None
 
 
 def load_minimax_tts_config(
@@ -630,4 +657,86 @@ def load_minimax_tts_config(
         api_key=api_key,
         tts_model=tts_model,
         tts_voice=tts_voice,
+    )
+
+
+def load_openrouter_tts_config(
+    config_path: Path | None = None,
+    *,
+    api_key_override: str | None = None,
+    tts_model_override: str | None = None,
+    tts_voice_override: str | None = None,
+) -> OpenRouterTtsConfig:
+    """Load OpenRouter TTS settings for English narration."""
+    path = config_path or DEFAULT_CONFIG_PATH
+    parser = _parser_from_env_path(path)
+    openrouter = _load_openrouter_from_parser(parser)
+    tts_model = (
+        _first_nonempty_str(tts_model_override)
+        or _first_nonempty_str(os.getenv("OPENROUTER_TTS_MODEL"))
+        or _section_str(openrouter, "tts_model")
+        or DEFAULT_OPENROUTER_TTS_MODEL
+    )
+    voice = (
+        _first_nonempty_str(tts_voice_override)
+        or _first_nonempty_str(os.getenv("OPENROUTER_TTS_VOICE"))
+        or _section_str(openrouter, "tts_voice")
+        or DEFAULT_OPENROUTER_TTS_VOICE
+    )
+    section_mc = openrouter.get("max_concurrent")
+    max_concurrent = _resolve_max_concurrent_with_env(
+        section_mc=section_mc if isinstance(section_mc, int) else None,
+        env_name="OPENROUTER_MAX_CONCURRENT",
+        default_mc=_default_max_concurrent(parser),
+    )
+    if not max_concurrent or max_concurrent < 1:
+        max_concurrent = 4
+    return OpenRouterTtsConfig(
+        api_key=_resolve_openrouter_api_key(api_key_override, path),
+        tts_model=tts_model,
+        tts_voice=voice,
+        proxy=_resolve_openrouter_proxy(parser, proxy_override=None),
+        max_concurrent=int(max_concurrent),
+    )
+
+
+def load_present_tts_config(
+    config_path: Path | None = None,
+    *,
+    api_key_override: str | None = None,
+    tts_model_override: str | None = None,
+    tts_voice_override: str | None = None,
+) -> MiniMaxTtsConfig | OpenRouterTtsConfig:
+    """Load the TTS config for an explicit ``--tts-model`` pin.
+
+    Model priority: CLI ``--tts-model`` > ``OPENROUTER_TTS_MODEL`` >
+    ``[openrouter] tts_model`` > ``MINIMAX_TTS_MODEL`` > ``[minimax] tts_model`` >
+    ``speech-2.8-hd``. A slash in the slug selects OpenRouter ``/audio/speech``.
+    The present CLI uses this only when ``--tts-model`` is set. Otherwise it
+    picks OpenRouter for English speech and MiniMax for Chinese speech.
+    """
+    path = config_path or DEFAULT_CONFIG_PATH
+    parser = _parser_from_env_path(path)
+    openrouter = _load_openrouter_from_parser(parser)
+    minimax = _load_minimax_from_parser(parser)
+    tts_model = (
+        _first_nonempty_str(tts_model_override)
+        or _first_nonempty_str(os.getenv("OPENROUTER_TTS_MODEL"))
+        or _section_str(openrouter, "tts_model")
+        or _first_nonempty_str(os.getenv("MINIMAX_TTS_MODEL"))
+        or _first_nonempty_str(minimax.get("tts_model"))
+        or DEFAULT_MINIMAX_TTS_MODEL
+    )
+    if openrouter_tts_model(tts_model):
+        return load_openrouter_tts_config(
+            path,
+            api_key_override=api_key_override,
+            tts_model_override=tts_model,
+            tts_voice_override=tts_voice_override,
+        )
+    return load_minimax_tts_config(
+        path,
+        api_key_override=api_key_override,
+        tts_model_override=tts_model,
+        tts_voice_override=tts_voice_override,
     )

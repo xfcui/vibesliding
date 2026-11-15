@@ -114,6 +114,55 @@ def test_build_style_ref_jobs_two_tone_plates() -> None:
     assert "CLEAR LOOP" in jobs[2].user_prompt
     assert "LOOK" in jobs[4].user_prompt
     assert "CHECK" in jobs[4].user_prompt
+    assert "Lead message:" in jobs[4].user_prompt
+    assert "lead message subtitle" in jobs[4].user_prompt.lower()
+
+
+def test_editorial_mood_stays_a_sans_keynote() -> None:
+    outline = SAMPLE_OUTLINE.replace(
+        "- **Theme:** Two-tone — dark curtain for cover/transitions/ending; white for content",
+        "- **Theme:** Content slides use a light field #F4F1EA. Cover uses a dark curtain #101418.",
+    )
+    style = DeckStyle.from_files(outline, SAMPLE_BRIEF)
+    jobs = build_style_ref_jobs(style)
+    system = jobs[0].system_prompt
+    assert style.light_bg == "#F4F1EA"
+    assert "sans-serif" in system
+    assert "keynote" in system
+    assert "Heavy title" in jobs[0].user_prompt
+    assert "#F4F1EA" in jobs[1].user_prompt
+    assert "#F4F1EA" in jobs[4].user_prompt
+    assert "Light background only: #F4F1EA." in jobs[1].user_prompt
+    assert "Light background only: #F4F1EA." in jobs[4].user_prompt
+
+
+def test_academic_mood_uses_a_journal_plate() -> None:
+    brief = SAMPLE_BRIEF.replace(
+        "**Mood:** restrained editorial",
+        "**Mood:** 学术答辩：思源宋体标题、期刊式浅纸",
+    )
+    outline = SAMPLE_OUTLINE.replace(
+        "- **Theme:** Two-tone — dark curtain for cover/transitions/ending; white for content",
+        "- **Theme:** 内容页用浅纸色 #F4F0E6，文字 #1C1915；主色 #1F6B4A。封面用深色幕布 #14281F。",
+    )
+    style = DeckStyle.from_files(outline, brief)
+    jobs = build_style_ref_jobs(style)
+    system = jobs[0].system_prompt
+    assert style.light_bg == "#FFFFFF"
+    assert style.dark_bg == "#14281F"
+    assert "serif" in system.lower()
+    assert "sans-serif" not in system
+    assert "keynote" not in system.lower()
+    assert "paper or curtain" not in system.lower()
+    assert "pure white" in system.lower()
+    assert "#FFFFFF" in system
+    assert "journal schematic" in jobs[0].user_prompt
+    assert "large serif type" in jobs[2].user_prompt
+    assert "huge heavy type" not in jobs[2].user_prompt
+    for job in (jobs[1], jobs[4]):
+        assert "#FFFFFF" in job.user_prompt
+        assert "white content field" in job.user_prompt.lower()
+        assert "White content field only: #FFFFFF." in job.user_prompt
 
 
 def test_style_prompts_do_not_conflict() -> None:
@@ -139,6 +188,28 @@ def test_cover_display_title_uses_first_clause() -> None:
     )
     assert cover_display_title("AI Native Development") == "AI Native Development"
     assert cover_display_title("") == "Presentation"
+    assert (
+        cover_display_title("棉花秸秆高值利用答辩：按申请书第二节讲")
+        == "棉花秸秆高值利用答辩"
+    )
+
+
+def test_chinese_theme_line_assigns_each_named_color() -> None:
+    outline = """# PPT Outline: 棉花秸秆高值利用答辩：按申请书第二节讲
+
+---
+
+## Appendix: Global Visual Requirements
+- **Theme:** 内容页用浅纸色 #F4F0E6，文字 #1C1915；主色田野绿 #1F6B4A。封面用深色幕布 #14281F，文字 #F4F0E6。
+- **Fonts:** 思源宋体
+- **Format:** 16:9
+"""
+    style = DeckStyle.from_files(outline, SAMPLE_BRIEF)
+    assert style.display_title == "棉花秸秆高值利用答辩"
+    assert style.light_bg == "#F4F0E6"
+    assert style.ink == "#1C1915"
+    assert style.accent == "#1F6B4A"
+    assert style.dark_bg == "#14281F"
 
 
 def test_render_style_prompt_record_includes_system_and_references() -> None:

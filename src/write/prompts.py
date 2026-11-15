@@ -1,4 +1,4 @@
-"""Prompts that expand one plan slide into bullets, a visual, and speech."""
+"""Prompts that expand one plan slide into message, bullets, a visual, and speech."""
 
 from __future__ import annotations
 
@@ -6,8 +6,12 @@ import re
 
 from src.core.api_client import ARTICLE_CONTEXT_MAX_CHARS, _clip_text
 from src.core.facts import cited_fact_ids, fact_id_of
-from src.core.validate import CJK_CHAR_PATTERN
-from src.plan.parse import PlanDocument, PlanSlide
+from src.core.validate import (
+    CJK_CHAR_PATTERN,
+    CONTENT_SPEECH_SECONDS,
+    NONCONTENT_SPEECH_SECONDS,
+)
+from src.plan.parse import PlanDocument, PlanSlide, PlanTiming
 
 CONTENT_ROLES = frozenset({"hook", "content", "cta"})
 
@@ -20,6 +24,7 @@ REPO_REF_SENTENCE_PATTERN = re.compile(
 )
 HEADING_PATTERN = re.compile(r"^#{1,6}\s")
 TABLE_SEPARATOR_PATTERN = re.compile(r"^\|[\s:|-]+\|$")
+BRIEF_FIELD_PATTERN = re.compile(r"^[-*]\s+\*\*(.+?):\*\*\s*(.+)$")
 BALANCE_ROW_KEYS = {
     "hook": "content",
     "content": "content",
@@ -35,59 +40,231 @@ FACT_STOPWORDS = frozenset(
         "that", "from", "into", "than", "then", "they", "their", "have", "has",
         "was", "were", "will", "what", "when", "which", "who", "why", "how",
         "can", "its", "our", "out", "over", "more", "most", "one", "two",
-        "slide", "point", "evidence", "none",
+        "slide", "point", "evidence", "none", "message",
     }
 )
 
-CONTENT_SPEECH = (
-    "1-2 minutes of narration (about 150-300 words, or 300-600 Chinese characters)"
-)
-NONCONTENT_SPEECH = (
-    "about 30 seconds of narration (about 50-100 words, or 100-200 Chinese characters)"
-)
+_EN_WORDS_PER_SECOND = 2.5
+# Calibrated for 1.0x Chinese TTS (MiniMax speech-2.8-hd) with embedded IDs/pauses.
+_ZH_CHARS_PER_SECOND = 4.3
 
-ROLE_TARGETS = {
-    "content": (
-        "This is a content slide. Write exactly 6 bullet lines: five "
-        "`**Label:** explanation` bullets plus one takeaway "
-        "(`Core insight:`, `Core logic:`, or `Anti-pattern:`). "
-        "The [Visual:] tag is production art direction of about 100-170 words and "
-        f"includes the page number. The [Speech:] tag is {CONTENT_SPEECH} and "
-        "ends with a bridge sentence into the next slide."
-    ),
-    "hook": (
-        "This is a hook slide. Use the same shape as a content slide: exactly 6 "
-        "bullet lines (five `**Label:** explanation` bullets plus a takeaway), a "
-        "[Visual:] of about 100-170 words with the page number, and a [Speech:] of "
-        f"{CONTENT_SPEECH} that ends with a bridge into the next slide."
-    ),
-    "cta": (
-        "This is the call to action. Use the same shape as a content slide: exactly "
-        "6 bullet lines, a [Visual:] of about 100-170 words with the page number, and "
-        f"a [Speech:] of {CONTENT_SPEECH} that states the next step."
-    ),
-    "transition": (
-        "This is a roadmap transition. Write 4 bullets that spell the full roadmap "
-        "as text, with the current section bolded. The [Visual:] reuses the section "
-        "map and names `progress bar k/total`, where k/total counts sections. "
-        "Keep the bullets to about 80-100 words and make the [Visual:] about "
-        "100-140 words, so the visual outweighs the text. "
-        f"Do not include a slide number. The [Speech:] is {NONCONTENT_SPEECH}."
-    ),
-    "cover": (
-        "This is the cover. Write 3-4 bullets (about 70-100 words) that make the "
-        "premise legible. The [Visual:] is a dark curtain cover of about 100-140 "
-        "words, so the visual outweighs the text. Do not include a slide number. "
-        f"The [Speech:] is {NONCONTENT_SPEECH} and opens the talk."
-    ),
-    "ending": (
-        "This is the ending. Write 3-4 bullets (about 70-100 words) with one clear "
-        "take-home message. The [Visual:] reconnects to the cover on a dark "
-        "background in about 100-140 words, so the visual outweighs the text, and "
-        f"has no slide number. The [Speech:] is {NONCONTENT_SPEECH}; it recaps the "
-        "thesis and invites questions."
-    ),
-}
+
+def _is_academic_mood(mood: str) -> bool:
+    folded = mood.lower()
+    return any(token in folded for token in ("academic", "journal")) or any(
+        token in mood for token in ("学术", "期刊", "答辩")
+    )
+
+
+def _parse_brief(style_brief: str) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    for line in style_brief.splitlines():
+        match = BRIEF_FIELD_PATTERN.match(line.strip())
+        if match:
+            fields[match.group(1).strip().lower()] = match.group(2).strip()
+    return fields
+
+
+def _infer_language(
+    slide: PlanSlide,
+    *,
+    style_brief: str = "",
+    idea: str = "",
+) -> str | None:
+    fields = _parse_brief(style_brief)
+    lang = (fields.get("language") or "").strip().lower()
+    if lang.startswith("zh"):
+        return "zh"
+    if lang.startswith("en"):
+        return "en"
+    sample = " ".join([slide.title, slide.message, *slide.points, idea[:400]])
+    if len(CJK_CHAR_PATTERN.findall(sample)) >= 6:
+        return "zh"
+    if sample.strip():
+        return "en"
+    return None
+
+
+def _speech_target_range(
+    slide: PlanSlide,
+    timing: PlanTiming | None,
+) -> tuple[float, float]:
+    if slide.speech_target is not None:
+        return slide.speech_target
+    role = slide.role or "content"
+    if role in CONTENT_ROLES:
+        if timing and timing.content_range is not None:
+            return timing.content_range
+        return CONTENT_SPEECH_SECONDS
+    if timing and timing.noncontent_range is not None:
+        return timing.noncontent_range
+    return NONCONTENT_SPEECH_SECONDS
+
+
+def _speech_spec_text(
+    seconds_range: tuple[float, float],
+    language: str | None,
+) -> str:
+    low, high = seconds_range
+    en_low, en_high = max(12, round(low * _EN_WORDS_PER_SECOND)), max(
+        18, round(high * _EN_WORDS_PER_SECOND)
+    )
+    zh_low, zh_high = max(25, round(low * _ZH_CHARS_PER_SECOND)), max(
+        35, round(high * _ZH_CHARS_PER_SECOND)
+    )
+    if language == "zh":
+        return (
+            f"about {low:.0f}-{high:.0f} seconds of Chinese narration at 1.0x speed "
+            f"(roughly {zh_low}-{zh_high} Chinese characters including embedded terms, "
+            "numbers, and pauses — do not exceed the upper bound)"
+        )
+    if language == "en":
+        return (
+            f"about {low:.0f}-{high:.0f} seconds of English narration at 1.0x speed "
+            f"(roughly {en_low}-{en_high} words — do not exceed the upper bound)"
+        )
+    return (
+        f"about {low:.0f}-{high:.0f} seconds of narration at 1.0x speed "
+        f"(roughly {en_low}-{en_high} English words or {zh_low}-{zh_high} Chinese characters)"
+    )
+
+
+def _role_target_text(
+    slide: PlanSlide,
+    *,
+    timing: PlanTiming | None,
+    language: str | None,
+) -> str:
+    role = slide.role or "content"
+    speech_spec = _speech_spec_text(_speech_target_range(slide, timing), language)
+    if role == "content":
+        return (
+            "This is a content slide. Write exactly 6 bullet lines: line 1 MUST be "
+            "`- **Message:** [one plain sentence]` stating the slide's core claim, "
+            "followed by 5 `- **Label:** explanation` bullets proving that claim. "
+            "The [Visual:] tag is production art direction of about 100-170 words, "
+            "showing the lead message under the title rule and including "
+            f"`Slide number: {slide.index}` (never show the total page count). "
+            f"The [Speech:] tag is {speech_spec} and ends with a short bridge sentence "
+            "into the next slide."
+        )
+    if role == "hook":
+        return (
+            "This is a hook slide. Write exactly 6 bullet lines: line 1 MUST be "
+            "`- **Message:** [one plain sentence]` framing the central stake or question, "
+            "followed by 5 `- **Label:** explanation` bullets. "
+            "The [Visual:] tag is about 100-170 words, showing the lead message under the "
+            f"title rule and including `Slide number: {slide.index}` (never show the total "
+            f"page count). The [Speech:] tag is {speech_spec} and ends with a short bridge "
+            "into the next slide."
+        )
+    if role == "cta":
+        return (
+            "This is the call to action. Write exactly 6 bullet lines: line 1 MUST be "
+            "`- **Message:** [one plain sentence]` stating the decisive action or ask, "
+            "followed by 5 `- **Label:** explanation` bullets. "
+            "The [Visual:] tag is about 100-170 words, showing the lead message under the "
+            f"title rule and including `Slide number: {slide.index}` (never show the total "
+            f"page count). The [Speech:] tag is {speech_spec} and states the next step."
+        )
+    if role == "transition":
+        return (
+            "This is a roadmap transition. Write 4 bullets that spell the full roadmap "
+            "as text, with the current section bolded. The [Visual:] reuses the section "
+            "map and names `progress bar k/total`, where k/total counts sections. "
+            "Keep the bullets to about 80-100 words and make the [Visual:] about "
+            "100-140 words, so the visual outweighs the text. "
+            f"Do not include a slide number. The [Speech:] is {speech_spec}."
+        )
+    if role == "cover":
+        return (
+            "This is the cover. Write 3-4 bullets (about 70-100 words) that make the "
+            "presenter, premise, and scope legible. The [Visual:] is a dark curtain cover "
+            "of about 100-140 words, so the visual outweighs the text. Do not include a "
+            f"slide number. The [Speech:] is {speech_spec} and opens the talk."
+        )
+    if role == "ending":
+        return (
+            "This is the ending. Write 3-4 bullets (about 70-100 words) with one clear "
+            "take-home message. The [Visual:] reconnects to the cover on a dark "
+            "background in about 100-140 words, so the visual outweighs the text, and "
+            f"has no slide number. The [Speech:] is {speech_spec}; it recaps the "
+            "thesis and closes cleanly."
+        )
+    return _role_target_text(
+        PlanSlide(
+            index=slide.index,
+            title=slide.title,
+            role="content",
+            section=slide.section,
+            speech_target=slide.speech_target,
+        ),
+        timing=timing,
+        language=language,
+    )
+
+
+def _style_and_language_block(
+    *,
+    role: str,
+    style_brief: str,
+    language: str | None,
+) -> str:
+    fields = _parse_brief(style_brief)
+    lines: list[str] = []
+    if fields:
+        mood = fields.get("mood", "restrained editorial lecture")
+        academic = _is_academic_mood(mood)
+        lines.append("# DECK STYLE & LANGUAGE")
+        if academic:
+            if role in CONTENT_ROLES:
+                lines.append(
+                    "Style: Academic. Use a pure white background `#FFFFFF` (never cream, "
+                    "ivory, or gray paper), serif title hierarchy, hairline accent rule, "
+                    "and flat 2D scientific schematics only."
+                )
+            else:
+                lines.append(
+                    "Style: Academic dark curtain. Use the dark background from the "
+                    "appendix, serif title hierarchy, and flat 2D scientific motif only."
+                )
+            lines.append(
+                "Academic visual exclusions: NO 3D renders or 3D protein ribbons, NO "
+                "glows or drop shadows, NO trophies, NO unmeasured upward yield arrows, "
+                "NO fake percentage ticks on qualitative schematic bars, and NO "
+                "hallucinated skeletal chemical drawings (use labeled flat nodes)."
+            )
+        else:
+            lines.append(
+                f"Style: General keynote ({mood}). Use the appendix light field on "
+                "content slides and dark curtain on cover/transition/ending, heavy "
+                "tight-tracked sans titles, clean geometry, and no 3D/glow/noise."
+            )
+        if avoid := fields.get("avoid"):
+            lines.append(f"Design brief Avoid list (enforce strictly in [Visual:]): {avoid}.")
+        if motif := fields.get("signature motif"):
+            lines.append(f"Signature motif: {motif}.")
+
+    if language == "zh":
+        if not lines:
+            lines.append("# DECK STYLE & LANGUAGE")
+        lines.append(
+            "Language: Chinese (`zh`). Write natural spoken-ready Chinese; avoid "
+            "English-to-Chinese calques (`终点`, `走向`, `增量`, `芯片`, `图形摘要`, `出口`). "
+            "Keep Latin gene IDs, units, and standard acronyms exact. Inside [Visual:], "
+            "write every on-slide label, eyebrow (`研究路线` on transitions), legend, "
+            "and table header in Chinese so no English headings leak onto Chinese slides."
+        )
+    elif language == "en":
+        if not lines:
+            lines.append("# DECK STYLE & LANGUAGE")
+        lines.append(
+            "Language: English (`en`). Use active verbs and plain wording. Inside "
+            "[Visual:], write every on-slide label, eyebrow (`ROADMAP` on transitions), "
+            "legend, and header in English."
+        )
+
+    return ("\n" + "\n".join(lines) + "\n") if lines else ""
 
 
 def _keep_role_rows(text: str, role: str) -> str:
@@ -156,21 +333,30 @@ def writing_sections(standards: str, role: str | None = None) -> str:
     return re.sub(r"\n{3,}", "\n\n", section).strip()
 
 
-def build_system_prompt(standards: str, slide: PlanSlide) -> str:
+def build_system_prompt(
+    standards: str,
+    slide: PlanSlide,
+    *,
+    timing: PlanTiming | None = None,
+    style_brief: str = "",
+    idea: str = "",
+) -> str:
     role = slide.role or "content"
-    target = ROLE_TARGETS.get(role, ROLE_TARGETS["content"])
-    if role in CONTENT_ROLES:
-        target += (
-            f" Write the page number as `Slide number: {slide.index}` and never "
-            "show the total page count."
-        )
+    language = _infer_language(slide, style_brief=style_brief, idea=idea)
+    target = _role_target_text(slide, timing=timing, language=language)
+    style_block = _style_and_language_block(
+        role=role,
+        style_brief=style_brief,
+        language=language,
+    )
     return (
         "You write the body of a single presentation slide.\n"
         "Output ONLY markdown: the bullet lines, then exactly one [Visual:] tag, "
         "then exactly one [Speech:] tag.\n"
         "No heading, no code fences, no commentary, and no [Style:] or [Reference:] tags.\n"
         "Do not invent facts beyond the evidence and facts briefing.\n\n"
-        f"# THIS SLIDE\nSlide {slide.index}. Role: {role}.\n{target}\n\n"
+        f"# THIS SLIDE\nSlide {slide.index}. Role: {role}.\n{target}\n"
+        f"{style_block}\n"
         f"# STANDARDS\n{writing_sections(standards, role)}"
     )
 
@@ -234,7 +420,9 @@ def select_relevant_facts(
 
     cited = set(cited_fact_ids(slide.evidence))
     query = _fact_terms(
-        " ".join([slide.title, slide.visual_hook, *slide.points, *slide.evidence])
+        " ".join(
+            [slide.title, slide.message, slide.visual_hook, *slide.points, *slide.evidence]
+        )
     )
     chunks = _fact_chunks(text)
     scored = [
@@ -273,10 +461,14 @@ def select_relevant_facts(
 
 
 def _neighbor_block(label: str, other: PlanSlide) -> str:
-    points = "\n".join(f"  - {item}" for item in other.points) or "  - (none)"
+    lines: list[str] = []
+    if other.message:
+        lines.append(f"  - Message: {other.message}")
+    lines.extend(f"  - {item}" for item in other.points)
+    details = "\n".join(lines) or "  - (none)"
     return (
         f"- {label}: Slide {other.index}, {other.title} "
-        f"(role: {other.role or 'content'})\n{points}"
+        f"(role: {other.role or 'content'})\n{details}"
     )
 
 
@@ -296,7 +488,8 @@ def build_user_prompt(
             marker = " (this slide)"
         elif other.index == slide.index + 1:
             marker = " (next)"
-        neighbors.append(f"- Slide {other.index}: {other.title}{marker}")
+        msg_suffix = f" — {other.message}" if other.message else ""
+        neighbors.append(f"- Slide {other.index}: {other.title}{msg_suffix}{marker}")
 
     position = next(
         (offset for offset, other in enumerate(document.slides) if other.index == slide.index),
@@ -314,6 +507,7 @@ def build_user_prompt(
     points = "\n".join(f"- {item}" for item in slide.points) or "- (none)"
     facts_block = select_relevant_facts(facts, slide) or "(none)"
     idea_block = idea.strip()[:2000] or "(none)"
+    message_line = slide.message or "(derive one plain sentence advancing the deck story)"
 
     return f"""# DECK
 Title: {document.title or "Untitled"}
@@ -321,7 +515,7 @@ Title: {document.title or "Untitled"}
 # IDEA (audience and language)
 {idea_block}
 
-# SLIDE ORDER
+# SLIDE ORDER (story arc)
 {chr(10).join(neighbors)}
 
 # NEIGHBOURS (for callbacks and the bridge sentence; do not restate their points)
@@ -331,6 +525,7 @@ Title: {document.title or "Untitled"}
 Title: {slide.title}
 Role: {slide.role or "content"}
 Section: {slide.section or "n/a"}
+Message: {message_line}
 Points:
 {points}
 Evidence:

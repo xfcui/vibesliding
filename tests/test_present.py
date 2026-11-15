@@ -60,6 +60,20 @@ def test_audio_path_for_image() -> None:
     assert audio_path_for_image(Path("slide_p01_v01.png")) == Path("slide_p01_v01.mp3")
 
 
+def test_existing_slide_audio_prefers_mp3_then_wav(tmp_path: Path) -> None:
+    from src.present.segments import existing_slide_audio
+
+    image = tmp_path / "slide_p01_v01.png"
+    image.write_bytes(b"png")
+    assert existing_slide_audio(image) is None
+    wav = image.with_suffix(".wav")
+    wav.write_bytes(b"RIFF")
+    assert existing_slide_audio(image) == wav
+    mp3 = image.with_suffix(".mp3")
+    mp3.write_bytes(b"ID3")
+    assert existing_slide_audio(image) == mp3
+
+
 def test_collect_slide_segments(tmp_path: Path) -> None:
     Image.new("RGB", (64, 36), color="red").save(tmp_path / "slide_p01_v01.png")
     Image.new("RGB", (64, 36), color="blue").save(tmp_path / "slide_p02_v01.png")
@@ -100,6 +114,35 @@ def test_render_slide_segment_invokes_ffmpeg(tmp_path: Path) -> None:
     assert "-t" in cmd
     assert "2.500" in cmd
     assert "anullsrc" in "".join(cmd)
+    assert "scale=1920:1080" in "".join(cmd)
+
+
+def test_render_slide_segment_matches_audio_duration(tmp_path: Path) -> None:
+    image_path = tmp_path / "slide.png"
+    audio_path = tmp_path / "slide.mp3"
+    Image.new("RGB", (64, 36), color="green").save(image_path)
+    audio_path.write_bytes(b"fake")
+    output_path = tmp_path / "segment.mp4"
+
+    with (
+        patch("src.present.mux.audio_duration_seconds", return_value=23.58),
+        patch("src.present.mux.subprocess.run") as mock_run,
+    ):
+        mock_run.return_value.returncode = 0
+        render_slide_segment(
+            "ffmpeg",
+            image_path=image_path,
+            audio_path=audio_path,
+            silent_seconds=2.5,
+            output_path=output_path,
+        )
+
+    cmd = mock_run.call_args.args[0]
+    assert "-t" in cmd
+    assert "23.580" in cmd
+    assert "-shortest" not in cmd
+    assert "atempo" not in cmd
+    assert "setpts" not in "".join(cmd)
 
 
 def test_concat_video_segments_invokes_ffmpeg(tmp_path: Path) -> None:
@@ -117,6 +160,24 @@ def test_concat_video_segments_invokes_ffmpeg(tmp_path: Path) -> None:
     assert cmd[0] == "ffmpeg"
     assert "-f" in cmd
     assert "concat" in cmd
+    assert "+faststart" in cmd
+
+
+def test_speech_audio_is_stale_tracks_sidecar(tmp_path: Path) -> None:
+    from src.present.segments import speech_audio_is_stale, write_speech_sidecar
+
+    image = tmp_path / "slide_p01_v01.png"
+    image.write_bytes(b"png")
+    assert speech_audio_is_stale(image, "Hello") is True
+
+    audio = image.with_suffix(".mp3")
+    audio.write_bytes(b"ID3")
+    # Legacy audio without sidecar stays fresh unless --force-tts is passed
+    assert speech_audio_is_stale(image, "Hello") is False
+
+    write_speech_sidecar(image, "Hello")
+    assert speech_audio_is_stale(image, "Hello") is False
+    assert speech_audio_is_stale(image, "Updated speech") is True
 
 
 def test_build_presentation_video(tmp_path: Path) -> None:

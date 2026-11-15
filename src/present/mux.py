@@ -1,4 +1,4 @@
-"""Assemble slide images and audio into a narrated MP4 via ffmpeg."""
+"""Assemble slide images and audio into a 1920x1080 narrated MP4 via ffmpeg."""
 
 from __future__ import annotations
 
@@ -6,12 +6,67 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import Final
 
-from src.present.segments import SlideSegment
+from src.present.segments import SlideSegment, existing_slide_audio
+
+OUTPUT_VIDEO_FILTER: Final[str] = (
+    "scale=1920:1080:force_original_aspect_ratio=decrease,"
+    "pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1"
+)
 
 
 class FfmpegNotFoundError(RuntimeError):
     """Raised when ffmpeg or ffprobe is not available on PATH."""
+
+
+def audio_duration_seconds(path: Path) -> float:
+    """Return the duration of an audio or video file in seconds.
+
+    The looped still does not end on its own, so each slide is cut to this
+    length. That keeps narration at 1× instead of letting the picture run long.
+    """
+    ffprobe = shutil.which("ffprobe")
+    if not ffprobe:
+        raise FfmpegNotFoundError(
+            "ffprobe is required to match each slide to its narration."
+        )
+    result = subprocess.run(
+        [
+            ffprobe,
+            "-v",
+            "error",
+            "-show_entries",
+            "format=duration",
+            "-of",
+            "default=nw=1:nk=1",
+            str(path),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        detail = (result.stderr or "").strip()
+        raise RuntimeError(
+            f"ffprobe failed for {path.name}" + (f": {detail}" if detail else "")
+        )
+    try:
+        duration = float((result.stdout or "").strip())
+    except ValueError as exc:
+        raise RuntimeError(f"ffprobe returned no duration for {path.name}") from exc
+    if duration <= 0:
+        raise RuntimeError(f"Audio duration must be positive for {path.name}")
+    return duration
+
+
+def probe_duration_seconds(path: Path) -> float | None:
+    """Best-effort ffprobe duration for reporting; returns None if unavailable."""
+    if not path.is_file() or not shutil.which("ffprobe"):
+        return None
+    try:
+        return audio_duration_seconds(path)
+    except Exception:
+        return None
 
 
 def resolve_ffmpeg() -> str:
@@ -40,15 +95,16 @@ def render_slide_segment(
     silent_seconds: float,
     output_path: Path,
 ) -> None:
-    """Render one still-image slide segment to MP4."""
+    """Render one still-image 1920x1080 slide segment to MP4."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
-    
-    # We want a completely uniform video and audio track across all segments
-    # to avoid corruption, gaps, and desync when copy-concatenating.
-    # Video: libx264, 25 fps, yuv420p, scaled.
-    # Audio: aac, stereo (2 channels), 44100 Hz, 192k.
-    
+
+    # Uniform 1920x1080 video and stereo 44.1 kHz AAC audio across segments
+    # prevent gaps, resolution mismatches, and desync when copy-concatenating.
     if audio_path is not None and audio_path.is_file():
+        # -shortest leaves the looped still running past the audio, so the
+        # container is longer than the narration. Cut to the audio duration
+        # and do not time-stretch.
+        duration = audio_duration_seconds(audio_path)
         cmd: list[str] = [
             ffmpeg,
             "-y",
@@ -60,7 +116,10 @@ def render_slide_segment(
             str(image_path),
             "-i",
             str(audio_path),
-            "-shortest",
+            "-map",
+            "0:v:0",
+            "-map",
+            "1:a:0",
             "-c:v",
             "libx264",
             "-tune",
@@ -68,7 +127,7 @@ def render_slide_segment(
             "-pix_fmt",
             "yuv420p",
             "-vf",
-            "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+            OUTPUT_VIDEO_FILTER,
             "-c:a",
             "aac",
             "-b:a",
@@ -77,6 +136,8 @@ def render_slide_segment(
             "2",
             "-ar",
             "44100",
+            "-t",
+            f"{duration:.3f}",
             str(output_path),
         ]
     else:
@@ -104,7 +165,7 @@ def render_slide_segment(
             "-pix_fmt",
             "yuv420p",
             "-vf",
-            "scale=trunc(iw/2)*2:trunc(ih/2)*2",
+            OUTPUT_VIDEO_FILTER,
             "-c:a",
             "aac",
             "-b:a",
@@ -151,6 +212,8 @@ def concat_video_segments(ffmpeg: str, segment_paths: list[Path], output_path: P
                 str(list_path),
                 "-c",
                 "copy",
+                "-movflags",
+                "+faststart",
                 str(output_path),
             ],
             capture_output=True,
@@ -175,8 +238,8 @@ def build_presentation_video(
 ) -> int:
     """Mux slide segments into a single narrated MP4.
 
-    Each segment uses ``segment.audio_path`` when that file exists; otherwise
-    the slide is shown for ``silent_seconds`` with no audio track.
+    Each segment uses a sibling ``.mp3`` or ``.wav`` when that file exists;
+    otherwise the slide is shown for ``silent_seconds`` with a silent audio track.
     """
     if not segments:
         raise ValueError("At least one slide segment is required")
@@ -188,11 +251,7 @@ def build_presentation_video(
         tmp = Path(tmp_dir)
         for index, segment in enumerate(segments):
             segment_path = tmp / f"segment_{index:04d}.mp4"
-            audio_path = (
-                segment.audio_path
-                if segment.audio_path.is_file()
-                else None
-            )
+            audio_path = existing_slide_audio(segment.image_path)
             render_slide_segment(
                 ffmpeg,
                 image_path=segment.image_path,

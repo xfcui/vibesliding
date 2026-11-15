@@ -53,7 +53,7 @@ python3 -m src.present.cli --output work/image_YYYYMMDD_HHMMSS
 
 Then **curate** (delete variants you don't love) and **polish** (`--page` to regenerate individual slides).
 
-> 💡 Plan writes `facts.md` (one `- **F1 Name.** fact — citation` bullet per fact), `plan_N.md` (slides cite fact IDs in `Evidence:`), and `design_brief.md`; `src.plan.cli` also checks that `Section: k/total` lines match the roadmap and that every cited ID exists in the `facts.md` beside the plan. Write requires `facts.md`, sends each slide its cited facts plus the most related others, expands each slide in parallel, saves prompts under `work/write_prompts/`, and then checks the script for structure, page numbers (`Slide number: N` on content slides only, never a total), text/visual balance (content slides within a 0.85-1.35 text-to-visual ratio; cover, roadmap, and ending slides more visual than text), and speech length (1-2 minutes on content slides, about 30 seconds on the rest). Design writes five plates under `work/style/` (`style_base_noncontent.png`, `style_base_content.png`, `style_cover.png`, `style_transition.png`, `style_content.png`), each with a `*_prompt.txt` sidecar. Render routes plates by slide role on the full deck, then applies `--page`, and writes images to `work/image_YYYYMMDD_HHMMSS/` plus a PPTX in `work/`. Present writes `presentation_video_YYYYMMDD_HHMMSS.mp4` (install [ffmpeg](https://ffmpeg.org/download.html) first).
+> 💡 Plan writes `facts.md` (one `- **F1 Name.** fact — citation` bullet per fact), `plan_N.md` (content slides use `General Topic: Specific Topic` titles, one `- Message:` claim, and `Evidence:` IDs, with optional `Target duration` / `Content speech` / `Non-content speech` timing headers), and `design_brief.md`; `src.plan.cli` also checks that `Section: k/total` lines match the roadmap (`2–6` sections) and that every cited ID exists in `facts.md`. Write requires `facts.md` (and reads `design_brief.md` when present for academic/general style and language cues), sends each slide its cited facts plus the most related others, expands each slide into `- **Message:**` + 5 proof bullets in parallel, saves prompts under `work/write_prompts/`, and checks structure, page numbers (`Slide number: N` on content slides only, never a total), text/visual balance (content slides within a 0.85-1.35 text-to-visual ratio; cover, roadmap, and ending slides more visual than text), and calibrated `1.0x` speech duration. Design writes five plates under `work/style/` (`style_base_noncontent.png`, `style_base_content.png`, `style_cover.png`, `style_transition.png`, `style_content.png`), each with a `*_prompt.txt` sidecar. Render routes plates by slide role on the full deck, then applies `--page`, and writes images to `work/image_YYYYMMDD_HHMMSS/` plus a PPTX in `work/`. Present synthesizes audio incrementally via `.speech.txt` sidecars and muxes `1920×1080` MP4 at `1.0x` speed into `presentation_video_YYYYMMDD_HHMMSS.mp4` (install [ffmpeg](https://ffmpeg.org/download.html) first).
 
 ## Usage Examples
 
@@ -75,7 +75,7 @@ python3 -m src.render.cli --work work --script work/script_36.md --page "1,3,5-7
 python3 -m src.render.cli --work work --pptx-only --output work/image_20260520_220006
 python3 -m src.render.cli --work work --pptx-only --output work/image_20260520_220006 --variant 1
 
-# Present: TTS + video from curated slides (MiniMax TTS)
+# Present: TTS + video. English speech uses OpenRouter; Chinese speech uses MiniMax.
 python3 -m src.present.cli --output work/image_20260520_220006 --variant 1
 
 # Present: clone your voice from a short reference recording (clean WAV/MP3)
@@ -148,17 +148,18 @@ python3 -m src.present.cli --output work/image_20260520_220006 --mux-only
 | `--output` | Render image directory with `slide_p##_v##.png` (required) |
 | `--page` | Slides to include, e.g. `1,3,5-7` |
 | `--variant` | Variant filter, e.g. `1` or `1,2` |
-| `--api-key` | MiniMax API key override |
-| `--tts-model` | MiniMax TTS model (default: `speech-2.8-hd`) |
-| `--voice` | TTS voice (default: `Chinese (Mandarin)_Lyrical_Voice`) |
-| `--reference-audio` | WAV/MP3/FLAC of your voice for MiniMax voice cloning |
-| `--voice-id` | Saved MiniMax voice ID (alternative to `--reference-audio`) |
-| `--mux-only` | Skip TTS; mux existing `slide_p##_v##.mp3` files (no API calls) |
+| `--api-key` | API key for the provider chosen for this script. English speech uses `OPENROUTER_API_KEY` or `[openrouter] api_key`; Chinese speech uses `MINIMAX_API_KEY` or `[minimax] api_key` |
+| `--tts-model` | Force one TTS model for the whole run. Omit to use OpenRouter for English speech and MiniMax for Chinese speech. A `provider/model` slug uses OpenRouter |
+| `--voice` | Voice for the provider chosen for this script. OpenRouter defaults to `Charon` (male); MiniMax defaults to `Chinese (Mandarin)_Male_Announcer` |
+| `--reference-audio` | WAV/MP3/FLAC of your voice for MiniMax voice cloning (rejected for OpenRouter models) |
+| `--voice-id` | Saved MiniMax voice ID (alternative to `--reference-audio`; rejected for OpenRouter models) |
+| `--mux-only` | Skip TTS; mux existing `slide_p##_v##.wav` or `.mp3` files (no API calls) |
+| `--force-tts` | Re-synthesize TTS for all slides even when matching audio already exists |
 | `--silent-seconds` | Duration for slides without speech (default: `3.0`) |
 
 > **Prerequisite:** [ffmpeg](https://ffmpeg.org/download.html) and `ffprobe` must be on your PATH.
 >
-> **Voice clone:** `--reference-audio` uploads reference audio and clones voice dynamically via MiniMax.
+> **Voice & Incremental Timing:** English speech uses `[openrouter] tts_model` (`.env.example`: `google/gemini-3.8-flash-tts`, voice `Charon`) and writes `slide_p##_v##.wav`. Chinese speech uses `[minimax] tts_model` (`speech-2.8-hd`, voice `Chinese (Mandarin)_Male_Announcer`) and writes `slide_p##_v##.mp3`. Each synthesized slide writes a `slide_p##_v##.speech.txt` sidecar so editing `[Speech:]` re-synthesizes only changed slides, muxed natively to `1920×1080` MP4 at `1.0x` speed. `--reference-audio` clones a MiniMax voice and applies only to Chinese speech, or when `--tts-model` pins a MiniMax slug.
 
 ## Input/Output
 
@@ -193,18 +194,18 @@ work/
 
 ---
 
-## Slide 1: Introduction
-- **Key point:** Why this matters
-- Core insight: One takeaway the audience should remember
+## Slide 2: Framing: Why This Matters
+- **Message:** Clear slide claims keep the whole deck moving as one argument.
+- **Key point:** Each slide proves its lead message with concrete evidence
 [Style: style_content.png, style_base_content.png]
 [Reference: photos/founder.png]
-[Visual: Split-screen hero; light content background. Slide number: 1]
+[Visual: Split-screen hero; light content background. Slide number: 2]
 [Speech: Conversational presenter narration for this slide]
 
 ---
 
 ## Appendix: Global Visual Requirements
-- **Theme:** Two-tone deck — white/light content slides; dark curtain for cover, transitions, ending. Accents: Primary #2563EB, Accent #10B981
+- **Theme:** Two-tone deck — white/light content slides (`#FFFFFF` for academic); dark curtain for cover, transitions, ending. Accents: Primary #2563EB, Accent #10B981
 - **Fonts:** Title / body families and sizes
 ```
 
@@ -216,7 +217,7 @@ work/
 | `[Reference: ...]` | Slide-specific image refs such as headshots or charts (place immediately before `[Visual:]`; leading `@` accepted) |
 | `## Appendix: ...` | Deck-wide text constraints only (theme/hex, fonts/sizes; state two-tone backgrounds) |
 
-Include **3–6 transition slides** (titles prefixed `Roadmap:`) with `progress bar k/total` section markers. Content slides show `Slide number: N` — the page number only, never the total. Without a `[Style: ...]` tag, render attaches dark plates to cover/transition/ending and light plates to content slides:
+Include **2–6 transition slides** (titles prefixed `Roadmap:`) with `progress bar k/total` section markers. Content slides use `General Topic: Specific Topic` headings, start with `- **Message:** ...`, and show `Slide number: N` — the page number only, never the total. Without a `[Style: ...]` tag, render attaches dark plates to cover/transition/ending and light plates to content slides:
 
 | Slide role | Plates attached |
 |---|---|
@@ -232,7 +233,9 @@ work/
 │   ├── script_16.md                     # script snapshot used for this run
 │   ├── slide_p01_prompt.txt           # exact prompt used for slide 1
 │   ├── slide_p01_v01.png              # Slide 1, variant 1
-│   ├── slide_p01_v01.mp3              # TTS audio (after present)
+│   ├── slide_p01_v01.wav              # OpenRouter TTS audio (after present)
+│   ├── slide_p01_v01.mp3              # MiniMax TTS audio (after present)
+│   ├── slide_p01_v01.speech.txt       # synthesized speech snapshot (after present)
 │   ├── slide_p01_v02.png              # Slide 1, variant 2
 │   └── slide_p02_v01.png              # Slide 2, variant 1
 ├── slides_YYYYMMDD.pptx                      # all slides + speaker notes in one deck
@@ -246,13 +249,13 @@ Copy `.env.example` → `.env` and fill in your keys. INI-style sections:
 | Section | Used by | Key settings |
 |---------|---------|-------------|
 | *(preamble)* | All | `provider`, `max_concurrent`, `proxy` |
-| `[openrouter]` | Write / Render (when `provider = openrouter`) | `api_key`, `management_api_key`, `img_model`, `txt_model`, `use_proxy` |
+| `[openrouter]` | Write / Render (when `provider = openrouter`); Present TTS | `api_key`, `management_api_key`, `img_model`, `txt_model`, `use_proxy`, `tts_model`, optional `tts_voice` |
 | `[volcengine]` | Design / Render (when `provider = volcengine`) | `api_key`, `img_model`, `txt_model`, `use_proxy` |
 | `[minimax]` | Present (+ text/image when it is the active provider) | `api_key`, `img_model`, `txt_model`, `use_proxy`, optional `tts_model`, `tts_voice` |
 
 - **Write** → `txt_model` from the active `provider` section (falls back across `[openrouter]`, `[volcengine]`, `[minimax]`)
 - **Design / Render** → `img_model` from the active `provider` (`src.design.cli` + `src.render.cli`); OpenRouter image calls go through the unified Image API (`POST /v1/images`), so image-only models such as `openai/gpt-image-2.5-sunburst` work alongside chat-style ones like `google/gemini-3-pro-image-preview`
-- **Present** → MiniMax TTS via `[minimax]` `tts_model` / `tts_voice` or `--tts-model` / `--voice` (defaults: `speech-2.8-hd`, `Chinese (Mandarin)_Lyrical_Voice`) with optional voice cloning
+- **Present** → English `[Speech:]` text uses `[openrouter] tts_model` via OpenRouter `POST /api/v1/audio/speech` (`.env.example`: `google/gemini-3.8-flash-tts`, voice `Charon`, audio saved as WAV). Chinese speech uses MiniMax TTS (`speech-2.8-hd`, `Chinese (Mandarin)_Male_Announcer`, audio saved as MP3) with optional voice cloning. `--tts-model` pins one provider for the run; a `provider/model` slug stays on OpenRouter
 - Global `proxy` applies when a section's `use_proxy = true`; section-level `proxy` overrides are still supported
 - `ark_api_key` in the preamble aliases `[volcengine] api_key`
 

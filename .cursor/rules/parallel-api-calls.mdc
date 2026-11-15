@@ -22,7 +22,7 @@ Reuse the helpers in `src/core/api_client.py` — never roll an ad-hoc `asyncio.
 | Slide scripts (`src/write/writer.py`) | `client.complete_text_parallel(prompts, desc=...)` | `"Slide scripts"` |
 | Style plates (`src/design/plates.py`) | `client.generate_images_parallel(prompts, desc=...)` | `"Style references"` |
 | Slide images (`src/render/gen.py`) | `client.generate_images_parallel(prompts, desc=...)` | `"Slide images"` |
-| Speech (`src/present/cli.py`) | `synthesize_speech_parallel(config, texts, desc=...)` in `src/core/minimax_tts.py` | `"Speech synthesis"` |
+| Speech (`src/present/cli.py`) | `synthesize_speech_parallel(config, texts, desc=...)` in `src/core/openrouter_tts.py` for English speech, and `src/core/minimax_tts.py` for Chinese speech. `--tts-model` pins one provider; a slug containing `/` stays on OpenRouter | `"Speech synthesis"` |
 
 ## Implementation Rules
 

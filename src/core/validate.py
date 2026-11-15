@@ -1,4 +1,4 @@
-"""Structural checks, visual/text balance, and speech length for script markdown."""
+"""Structural checks, visual/text balance, and calibrated speech length for script markdown."""
 
 from __future__ import annotations
 
@@ -15,16 +15,32 @@ SLIDE_HEADER_PATTERN = re.compile(r"^## Slide \d+:", re.MULTILINE)
 SLIDE_NUMBER_HEADER_PATTERN = re.compile(r"^## Slide (\d+):", re.MULTILINE)
 H2_LINE_PATTERN = re.compile(r"^## ", re.MULTILINE)
 BULLET_LINE_PATTERN = re.compile(r"^[-*]\s+(.+)$")
+MESSAGE_BULLET_PATTERN = re.compile(r"^\*\*Message\s*[:：]\*\*\s*\S", re.IGNORECASE)
 CJK_CHAR_PATTERN = re.compile(r"[\u3400-\u9fff\uf900-\ufaff]")
 PAGE_NUMBER_PATTERN = re.compile(r"slide number\s*:\s*(\d+)(\s*(?:/|of\b))?", re.IGNORECASE)
+_CLAUSE_PAUSE_PATTERN = re.compile(r"[，、；：,:;—–]")
+_SENTENCE_PAUSE_PATTERN = re.compile(r"(?<!\d)[.!?](?!\d)|[。！？]")
+_DECIMAL_DOT_PATTERN = re.compile(r"(?<=\d)\.(?=\d)")
+_PERCENT_PATTERN = re.compile(r"%")
+_NON_CJK_TOKEN_PATTERN = re.compile(r"[A-Za-z0-9]+(?:[-_/][A-Za-z0-9]+)*")
 
-MIN_TRANSITION_SLIDES = 3
+MIN_TRANSITION_SLIDES = 2
 MAX_TRANSITION_SLIDES = 6
 CONTENT_BALANCE_BAND: Final[tuple[float, float]] = (0.85, 1.35)
 NONCONTENT_MAX_RATIO: Final[float] = 1.0
 SPEECH_WORDS_PER_SECOND: Final[float] = 2.5
-CONTENT_SPEECH_SECONDS: Final[tuple[int, int]] = (60, 120)
-NONCONTENT_SPEECH_SECONDS: Final[tuple[int, int]] = (20, 40)
+CONTENT_SPEECH_SECONDS: Final[tuple[float, float]] = (60.0, 120.0)
+NONCONTENT_SPEECH_SECONDS: Final[tuple[float, float]] = (20.0, 40.0)
+
+_CJK_SECONDS_PER_CHAR: Final[float] = 0.215
+_EN_SECONDS_PER_WORD: Final[float] = 0.40
+_ACRONYM_SECONDS_PER_CHAR: Final[float] = 0.22
+_DIGIT_SECONDS: Final[float] = 0.21
+_PERCENT_SECONDS: Final[float] = 0.45
+_DECIMAL_SECONDS: Final[float] = 0.20
+_CLAUSE_PAUSE_SECONDS: Final[float] = 0.22
+_SENTENCE_PAUSE_SECONDS: Final[float] = 0.38
+_SLIDE_AUDIO_BUFFER_SECONDS: Final[float] = 0.40
 
 
 def count_words(text: str) -> int:
@@ -32,6 +48,74 @@ def count_words(text: str) -> int:
     cjk = len(CJK_CHAR_PATTERN.findall(text))
     latin = CJK_CHAR_PATTERN.sub(" ", text)
     return len(latin.split()) + round(cjk * 0.5)
+
+
+def _subtoken_speech_seconds(part: str) -> float:
+    """Estimate spoken seconds for one alphanumeric sub-token (word, acronym, or number)."""
+    if not part:
+        return 0.0
+    if part.isdigit():
+        return len(part) * _DIGIT_SECONDS
+    has_digit = any(ch.isdigit() for ch in part)
+    upper_count = sum(1 for ch in part if ch.isupper())
+    # Spelled-out IDs/acronyms such as CYP105D7, HPLC, SCOP40, AI, PDB40.
+    if has_digit or (len(part) >= 2 and upper_count == len(part)):
+        return max(_EN_SECONDS_PER_WORD, len(part) * _ACRONYM_SECONDS_PER_CHAR)
+    # Mixed CamelCase / compound technical names take slightly longer than simple words.
+    if upper_count >= 2 and len(part) > 6:
+        return max(_EN_SECONDS_PER_WORD, len(part) * 0.07)
+    if len(part) > 10:
+        return _EN_SECONDS_PER_WORD + (len(part) - 10) * 0.03
+    return _EN_SECONDS_PER_WORD
+
+
+def estimate_speech_seconds(text: str) -> float:
+    """Estimate 1.0x spoken duration for English or Chinese narration.
+
+    Models CJK characters, English words, spelled-out acronyms/IDs, digits,
+    percentages, decimal points, and clause/sentence pauses.
+    """
+    cleaned = text.strip()
+    if not cleaned:
+        return 0.0
+
+    cjk_count = len(CJK_CHAR_PATTERN.findall(cleaned))
+    seconds = cjk_count * _CJK_SECONDS_PER_CHAR
+
+    without_cjk = CJK_CHAR_PATTERN.sub(" ", cleaned)
+    for token in _NON_CJK_TOKEN_PATTERN.findall(without_cjk):
+        parts = [p for p in re.split(r"[-_/]+", token) if p]
+        for part in parts:
+            seconds += _subtoken_speech_seconds(part)
+
+    seconds += len(_PERCENT_PATTERN.findall(cleaned)) * _PERCENT_SECONDS
+    seconds += len(_DECIMAL_DOT_PATTERN.findall(cleaned)) * _DECIMAL_SECONDS
+    seconds += len(_CLAUSE_PAUSE_PATTERN.findall(cleaned)) * _CLAUSE_PAUSE_SECONDS
+    seconds += len(_SENTENCE_PAUSE_PATTERN.findall(cleaned)) * _SENTENCE_PAUSE_SECONDS
+    seconds += _SLIDE_AUDIO_BUFFER_SECONDS
+    return seconds
+
+
+def is_topic_colon_title(title: str) -> bool:
+    """True when *title* follows ``General Topic: Specific Topic`` (``:`` or ``：``)."""
+    stripped = title.strip()
+    if not stripped:
+        return False
+    for sep in ("：", ":"):
+        if sep in stripped:
+            left, right = stripped.split(sep, 1)
+            return bool(left.strip()) and bool(right.strip())
+    return False
+
+
+def has_message_bullet(body: str) -> bool:
+    """True when the slide body's first bullet is ``- **Message:** ...``."""
+    head = body.partition("[Visual:")[0]
+    for line in head.splitlines():
+        matched = BULLET_LINE_PATTERN.match(line.strip())
+        if matched:
+            return bool(MESSAGE_BULLET_PATTERN.match(matched.group(1).strip()))
+    return False
 
 
 @dataclass(frozen=True)
@@ -150,6 +234,15 @@ def validate_outline(outline: str) -> OutlineValidation:
 
     for block in blocks:
         label = f"## Slide {block.number}:"
+        if block.role == "content":
+            if not is_topic_colon_title(block.title):
+                warnings.append(
+                    f"{label} content title should follow 'General Topic: Specific Topic' format."
+                )
+            if not has_message_bullet(block.body):
+                warnings.append(
+                    f"{label} content slide should start with '- **Message:** ...' bullet."
+                )
         if "[Visual:" not in block.body:
             warnings.append(f"{label} missing [Visual:] tag.")
         elif page_warning := _page_number_warning(block):
@@ -178,6 +271,7 @@ class SlideBalance:
     visual_words: int
     role: SlideRole = "content"
     speech_words: int = 0
+    speech_seconds: float = 0.0
 
     @property
     def ratio(self) -> float:
@@ -186,14 +280,9 @@ class SlideBalance:
             return 0.0
         return self.text_words / self.visual_words
 
-    @property
-    def speech_seconds(self) -> float:
-        """Estimated speaking time of the [Speech:] tag."""
-        return self.speech_words / SPEECH_WORDS_PER_SECOND
-
 
 def measure_slide_balance(outline: str) -> list[SlideBalance]:
-    """Measure bullet vs [Visual:] word weight for every slide, in slide order."""
+    """Measure bullet vs [Visual:] word weight and calibrated speech duration per slide."""
     rows: list[SlideBalance] = []
     for block in slide_blocks(outline):
         head = block.body.partition("[Visual:")[0]
@@ -202,6 +291,7 @@ def measure_slide_balance(outline: str) -> list[SlideBalance]:
             for matched in (BULLET_LINE_PATTERN.match(line.strip()) for line in head.splitlines())
             if matched
         ]
+        speech = block.speech
         rows.append(
             SlideBalance(
                 title=block.header,
@@ -209,10 +299,16 @@ def measure_slide_balance(outline: str) -> list[SlideBalance]:
                 text_words=count_words("\n".join(bullets)),
                 visual_words=count_words(block.visual),
                 role=block.role,
-                speech_words=count_words(block.speech),
+                speech_words=count_words(speech),
+                speech_seconds=estimate_speech_seconds(speech),
             )
         )
     return rows
+
+
+def total_speech_seconds(outline: str) -> float:
+    """Sum estimated 1.0x narration duration across every slide in *outline*."""
+    return sum(row.speech_seconds for row in measure_slide_balance(outline))
 
 
 def _role_phrase(role: SlideRole) -> str:
@@ -248,24 +344,42 @@ def balance_warnings(outline: str) -> list[str]:
     return warnings
 
 
-def speech_warnings(outline: str) -> list[str]:
-    """Flag [Speech:] tags whose estimated speaking time is outside their role's range."""
+def speech_warnings(
+    outline: str,
+    *,
+    content_seconds: tuple[float, float] = CONTENT_SPEECH_SECONDS,
+    noncontent_seconds: tuple[float, float] = NONCONTENT_SPEECH_SECONDS,
+    max_total_seconds: float | None = None,
+    per_slide_targets: dict[int, tuple[float, float]] | None = None,
+) -> list[str]:
+    """Flag [Speech:] tags whose estimated speaking time is outside their target range."""
     warnings: list[str] = []
-    for row in measure_slide_balance(outline):
+    rows = measure_slide_balance(outline)
+    total = 0.0
+    for idx, row in enumerate(rows, start=1):
         if not row.speech_words:
             continue
-        low, high = CONTENT_SPEECH_SECONDS if row.role == "content" else NONCONTENT_SPEECH_SECONDS
+        total += row.speech_seconds
+        if per_slide_targets and idx in per_slide_targets:
+            low, high = per_slide_targets[idx]
+        else:
+            low, high = content_seconds if row.role == "content" else noncontent_seconds
         seconds = row.speech_seconds
         if seconds > high:
             warnings.append(
-                f"{row.title}: speech runs long (about {seconds:.0f}s > {high}s for "
+                f"{row.title}: speech runs long (about {seconds:.0f}s > {high:.0f}s for "
                 f"{_role_phrase(row.role)}); move detail out or tighten the narration."
             )
         elif seconds < low:
             warnings.append(
-                f"{row.title}: speech runs short (about {seconds:.0f}s < {low}s for "
+                f"{row.title}: speech runs short (about {seconds:.0f}s < {low:.0f}s for "
                 f"{_role_phrase(row.role)}); add context, a callback, or an example."
             )
+    if max_total_seconds is not None and total > max_total_seconds:
+        warnings.append(
+            f"Total deck speech runs long (about {total:.0f}s > {max_total_seconds:.0f}s cap); "
+            "tighten narration across slides."
+        )
     return warnings
 
 

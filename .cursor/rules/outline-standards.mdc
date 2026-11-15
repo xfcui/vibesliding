@@ -11,13 +11,14 @@ The write stage sends everything from the Writing Standards heading up to the Ap
 
 ## Core Principles
 
-- **Title is the message:** State a claim, tension, or decision, not a topic label.
+- **Title is `General Topic: Specific Topic`:** Content slide headings follow `General Topic: Specific Topic` (`: ` in English, `：` in Chinese) so the audience immediately sees where the slide sits and what it examines.
+- **Message drives the slide:** Every content slide carries one explicit, plain-language `Message` (`- Message:` in plan, `- **Message:**` in script) that states the slide's claim and chains across the deck as one story.
 - **Content is precise and easy:** Exact, scannable bullets in logical order, with callbacks that make the deck one argument.
 - **Self-consistent:** Each slide carries one message across title, bullets, visual, and speech, and no slide contradicts another. See Self-Consistency.
 - **Visual carries the content:** The composition shows the narrative, sequence, contrast, or transformation before any text is read.
 - **Text earns its place:** Bullets carry labels, anchors, and reasoning the visual cannot show.
 - **Balanced content, visual-led structure:** Content slides carry comparable weight in bullets and `[Visual:]` — never mainly text, never mainly visual. Cover, transition, and ending slides lean visual. See Visual/Text Balance.
-- **One slide, one idea:** Every slide resolves to a single explicit takeaway.
+- **One slide, one idea:** Every slide resolves to a single explicit claim and its proof.
 - **Built for live presentation:** Design for an audience scanning in seconds while the speaker talks.
 
 ## Required Structure
@@ -27,12 +28,25 @@ The write stage sends everything from the Writing Standards heading up to the Ap
 
 ---
 
-## Slide 1: [Slide Title]
-- **Label:** Self-contained explanation that states why the point matters
-- Core insight: Main takeaway that ties the slide together
+## Slide 1: [Presentation Title]
+- **Role / Affiliation:** Key presenter or context line
+- **Premise:** Why this deck matters
+- **Scope:** What the talk delivers
+[Visual: Dark curtain cover composition...]
+[Speech: Opening narration...]
+
+---
+
+## Slide 2: General Topic: Specific Topic
+- **Message:** One plain claim that advances the deck's story
+- **Label:** Self-contained explanation that proves the message
+- **Label:** Next supporting point
+- **Label:** Concrete evidence or comparison
+- **Label:** Method or boundary
+- **Label:** Implication for the next step
 [Style: style_content.png]
 [Reference: path/to/image.jpg]
-[Visual: Main composition and focal object; layout direction; recurring motifs; style constraints; Slide number: 1]
+[Visual: Main composition and focal object; layout direction; recurring motifs; style constraints; Slide number: 2]
 [Speech: Conversational presenter narration for this slide]
 
 ---
@@ -77,67 +91,86 @@ Every slide is either a **content slide** (counted toward the requested slide co
 
 ### Content Slides (counted)
 
-Teach one clear idea per slide with 5 substantial bullets plus an explicit takeaway (`Core insight:`, `Core logic:`, or `Anti-pattern:`) — **6 bullet lines total**, 7 only when the extra line genuinely earns it.
+Teach one clear idea per slide with line 1 as `- **Message:** [plain-language claim]` followed by 5 substantial `- **Label:** explanation` bullets proving that claim — **6 bullet lines total**, 7 only when the extra line genuinely earns it.
 
 - **Hook (1-3 slides, at the beginning):** Frame the stakes — the problem, tension, surprising fact, or question the deck will resolve. Required; starts immediately after the cover.
-- **Sections (3-6 sections):** The body of the deck; each section is a run of content slides teaching, demonstrating, or comparing one idea. A long section may open with an overview slide.
+- **Sections (2-6 sections):** The body of the deck; each section is a run of content slides teaching, demonstrating, or comparing one idea. Compact talks (such as 5-minute presentations) often use 2–3 sections; longer talks use 3–6 sections.
 - **Call to Action (1 slide, at the end):** The decisive next step or ask. Optional.
 
 ### Non-content Slides (not counted)
 
 Structural slides that frame the deck. Visual-led and compact but never thin — the `[Visual:]` outweighs the bullets, and every line still says something.
 
-- **Cover (exactly one, first):** 3-4 lines that make the premise immediately legible.
+- **Cover (exactly one, first):** Uses the exact presentation/project/thesis title unchanged. 3-4 lines that make the premise, presenter/team, and scope immediately legible.
 - **Transition (one per section):** 4 lines that repeat the roadmap as text. See Slide Counting & Quotas.
-- **Ending (last):** 3-4 lines that visually reconnect to the cover and state one clear take-home message.
+- **Ending (last):** Uses `Closing: [Takeaway]` or `收束：[总结主旨]` (or a short closing title). 3-4 lines that visually reconnect to the cover and state one clear take-home message.
 
 ### Slide Counting & Quotas
 
 - The requested slide count counts **content slides only** (hook + sections + optional call to action). Cover, transition, and ending slides are always extra.
-- Divide the content into **3-6 sections** with exactly **one transition slide before each section** and none before the hook or call to action.
+- Divide the content into **2-6 sections** with exactly **one transition slide before each section** and none before the hook or call to action.
 - Make each transition detectable: title prefixed `Roadmap:` plus the section's message (e.g. `## Slide 6: Roadmap: Leave the Editor Behind`) **and** a `progress bar k/total` marker in its `[Visual:]`, where k/total counts sections, not pages.
 - Spell out the full roadmap **as bullet text**, not only inside `[Visual:]`: bold the current section and mark completed ones.
 - Reuse one roadmap composition across all transitions, highlighting only the current section.
 
+## Deck Style & Language Matrix
+
+Choose one style from the design brief `Mood` and one primary language (`en` or `zh`):
+
+- **Academic vs. General:** Both styles stay dual-tone (dark curtain on cover, transition, and ending slides; light/white field on content slides). When `Mood` contains `academic`, `journal`, `学术`, `期刊`, or `答辩`, the deck is academic and content slides are pure white `#FFFFFF` — follow `academic-style.mdc`. Otherwise the deck is a general keynote with the light content field named in the appendix — follow `general-style.mdc`.
+- **English vs. Chinese:** Keep titles, bullets, lead messages, on-slide visual labels, and speech in the brief's language (retaining standard scientific Latin names, gene IDs, and technical acronyms where standard).
+
 ## Writing Standards
 
-### Titles (message to deliver)
+### Titles & On-Slide Messages
 
-- Write titles as the message the slide delivers — e.g. `Agents Fail Without a Plan` not `Planning Overview`.
-- Prefer claims, contrasts, or decisions over nouns and section labels.
-- Keep titles short enough to read in one glance; the bullets then prove the message.
-- **Exception — transition slides:** Keep the required `Roadmap:` prefix, then state the section's message (not a bare topic). Good: `Roadmap: Leave the Editor Behind`. Weak: `Roadmap: Section 2` or `Roadmap: Tools Overview`.
+- **Content slides (`hook`, `content`, `cta`) — `General Topic: Specific Topic`:** Format every content slide heading as `General Topic: Specific Topic` (`: ` in English, `：` in Chinese). `General Topic` is a short category or section label (2–4 English words or 2–6 Chinese characters, e.g., `Discovery: Matching Counts Before Assaying` or `新酶发现：按一致性分层对齐条数`); `Specific Topic` is the scannable subject of that slide. Keep titles compact — never pack a whole paragraph or multi-clause sentence into the heading.
+- **Content slides — `- **Message:**` line:** Start every content slide body with `- **Message:** [one plain sentence]` before the 5 proof bullets. State the concrete claim or takeaway the slide delivers in plain, jargon-free wording that an audience grasps in two seconds.
+- **Story chain across messages:** Reading the `- **Message:**` lines in order across all content slides must form one continuous, logical argument from the opening problem through evidence and method to the closing ask.
+- **Positive, forward-driving stance (proposals and defenses):** State what the work establishes, delivers, and why it merits support. Do not undercut a claim immediately with fallback disclaimers or risk caveats unless the slide's explicit topic is risk mitigation.
+- **Cover slide exception:** Keep Slide 1's H2 title verbatim as the official presentation, grant, or thesis title — do not shorten or reword a mandated title.
+- **Transition slides exception:** Keep the required `Roadmap:` prefix, then state the section's concise message (not a bare label like `Section 2`).
+- **Ending slide:** Use `Closing: [Takeaway]` in English or `收束：[总结主旨]` in Chinese.
 
 ### Content (precise, easy, logical, callback)
 
+- Write exactly 6 bullet lines on content slides: line 1 is `- **Message:** [claim]`, and lines 2–6 are 5 self-contained `- **Label:** explanation` bullets that prove or quantify that message.
 - Write self-contained bullets that make sense without relying on the slide title.
-- Prefer `**Label:** explanation` bullets that explain why the point matters, not just what it is.
 - Be precise: prefer concrete wording and verified specifics over vague claims ("fast," "significant," "large").
 - Keep language easy to understand — short sentences, plain words, no jargon unless the audience already knows it.
-- Order bullets in a logical flow (setup → mechanism → evidence → implication), not a random list.
+- Order the 5 proof bullets in a logical flow (setup → mechanism → evidence → comparison → implication), not a random list.
 - Use callbacks: reconnect to earlier hooks, sections, or motifs so the audience hears one continuous argument ("Remember that failure mode from earlier — here is the fix.").
-- Use summary bullets to make the takeaway explicit: `Core insight:`, `Core logic:`, or `Anti-pattern:`.
 - Use tables for taxonomies or comparisons, and sub-bullets only for workflows such as `Plan -> Implement -> Test`.
 
 ```markdown
 # Good
-## Slide 4: Clear Boundaries Beat Clever Coupling
-- **Clear Boundaries:** Each component should handle a single, focused responsibility
-- Core insight: Systems perform best with clear interfaces and isolation
+## Slide 4: Architecture: Clear Boundaries Beat Clever Coupling
+- **Message:** Isolating each stage behind a narrow contract prevents cascading failures across the pipeline.
+- **Single Responsibility:** Each component handles one bounded job with explicit inputs and outputs.
+- **Failure Containment:** Validation errors surface at stage boundaries before spending downstream API calls.
+- **Independent Testing:** Narrow interfaces let unit tests verify each stage without mocking the full stack.
+- **Swappable Providers:** Backends can change behind the same contract without rewriting orchestration logic.
+- **Net Impact:** Clear boundaries keep iteration fast and predictable as the deck pipeline grows.
 
-# Bad (topic title + thin bullets)
-## Slide 4: Architecture Notes
+# Bad (sentence-stuffed title, no Message, thin bullets)
+## Slide 4: Why Architecture Notes Matter When Everything Connects Everywhere
 - Token limit: 128k-200k
 - Performance: Fast
 ```
 
+### Bilingual & Tone Standards
+
+- **Chinese (`zh`):** Write natural, spoken-ready Chinese suited to a live academic committee or keynote audience. Never calque English technical prose word-for-word (avoid unnatural translations such as `终点` for endpoint, `走向/臂` for study arm, `增量` for difference/gain, `芯片` for roadmap chip, `图形摘要` for graphical abstract, `出口` for output). Keep established scientific nomenclature, gene IDs, units, and standard English terms (`CYP105D7`, `HPLC`, `AI for Science`) as written in the sources.
+- **English (`en`):** Write active, crisp, spoken-ready English with strong verbs and concrete nouns; avoid corporate filler and passive hedging.
+- **Consistent on-slide text:** Inside `[Visual:]`, quote every on-slide title, eyebrow, axis label, legend, and node caption in the deck's target language so the image model never leaks untranslated foreign headings onto the slide.
+
 ### Self-Consistency
 
-- **Within a slide:** The title, bullets, `[Visual:]`, and `[Speech:]` carry one message — same focal idea, same contrast or sequence, same takeaway. The visual shows it and the speech narrates it; neither invents a different claim or metaphor.
-- **Across the deck:** Terms, names, numbers, units, and cited facts stay identical everywhere they appear. Never state a figure one way on one slide and another way later.
+- **Within a slide:** The `General Topic: Specific Topic` title, `- **Message:**`, 5 proof bullets, `[Visual:]`, and `[Speech:]` carry one message — same focal idea, same contrast or sequence, same takeaway. The visual shows it and the speech narrates it; neither invents a different claim or metaphor.
+- **Across the deck:** Terms, names, numbers, and units stay identical everywhere they appear. Never state a figure one way on one slide and another way later.
 - **Structure:** Section names match between roadmap bullets, transition titles, and the sections themselves.
 - **Callbacks:** Point only to slides that really came earlier, and restate what they said accurately.
-- **Style:** Colors, fonts, and recurring motifs match the appendix and stay the same from slide to slide.
+- **Style:** Colors, fonts, and recurring motifs match the appendix and design brief, and stay the same from slide to slide.
 - **No contradictions:** If two slides disagree, fix one; do not leave the audience to reconcile them.
 
 ## Visual/Text Balance
@@ -152,7 +185,7 @@ Count words in the bullet lines (`text`) and in the `[Visual:]` tag (`visual`), 
 
 | Slide role | Bullet lines | Bullet words | Visual words | Ratio |
 |---|---|---|---|---|
-| Content | 6 (5 + takeaway) | 115-195 | 100-170 | 0.85-1.35 |
+| Content | 6 (Message + 5 bullets) | 115-195 | 100-170 | 0.85-1.35 |
 | Transition | 4 (roadmap as text) | 80-100 | 100-140 | under 1.0 |
 | Cover / Ending | 3-4 | 70-100 | 100-140 | under 1.0 |
 
@@ -162,9 +195,8 @@ Count words in the bullet lines (`text`) and in the `[Visual:]` tag (`visual`), 
 
 ### Fixing a Text-Heavy Content Slide (ratio > 1.35)
 
-- Fold secondary points into the takeaway bullet instead of giving them their own line.
+- Tighten the 5 supporting bullets to one crisp clause each while keeping `- **Message:**` crystal clear.
 - Cut anything the `[Speech:]` already narrates — the speech, not the slide, carries elaboration.
-- Shorten `**Label:** explanation` bullets to one clause each; keep the specific number, drop the setup.
 - Only then add visual detail, and add *structure* (focal object, panel layout, annotated values), never adjectives.
 
 ### Fixing a Visual-Heavy Content Slide (ratio < 0.85)
@@ -182,7 +214,7 @@ Count words in the bullet lines (`text`) and in the `[Visual:]` tag (`visual`), 
 
 ```markdown
 # Bad — mainly text (8 thin bullets, decorative visual)
-## Slide 9: Data Problems
+## Slide 9: Data: Problems
 - Batch effects
 - Missing labels
 - Class imbalance
@@ -190,9 +222,9 @@ Count words in the bullet lines (`text`) and in the `[Visual:]` tag (`visual`), 
 [Visual: Light background, some data icons, Slide number: 9]
 
 # Bad — mainly visual (rich composition, two vague bullets)
-## Slide 9: Biological Data Breaks Standard ML Assumptions
-- Data is messy
-- Core insight: This is hard
+## Slide 9: Data: Biological Noise Breaks Standard ML
+- **Message:** Data is messy
+- **Impact:** This is hard
 [Visual: 120 words of detailed panel-by-panel art direction...]
 ```
 
@@ -200,36 +232,39 @@ Count words in the bullet lines (`text`) and in the `[Visual:]` tag (`visual`), 
 
 Write `[Visual:]` prompts as production-ready art direction that tells the slide's content faster than decoration or text alone.
 
-- **Consistent with the slide:** Depict the title's message and the narrative the speech will voice (see Self-Consistency).
-- **Visual style ownership:** `[Visual:]` owns layout, composition, diagram language, icon treatment, recurring motifs, and animation intent. Do not restate these in the appendix.
+- **Consistent with the slide:** Depict the `General Topic: Specific Topic` subject, the `- **Message:**` claim, and the narrative the speech will voice (see Self-Consistency).
+- **Title and lead message rendering:** On content slides, `General Topic` may sit in the eyebrow or precede `Specific Topic` in the heading; render the `- **Message:**` claim as a single clean subtitle line directly beneath the title hairline rule (never render the literal `Message:` or `**` prefix).
+- **Visual style ownership:** `[Visual:]` owns layout, composition, diagram language, icon treatment, recurring motifs, and visual constraints. Do not restate these in the appendix.
 - Specify the focal object, foreground/background structure, and layout pattern: split-screen, grid, pipeline, roadmap, or system diagram.
 - Give every slide enough compositional specificity to hold its own against the bullets — and to outweigh them on cover, transition, and ending slides: name the focal object, describe each panel or stage, and say what the eye follows. A one-line visual next to six bullets is under-specified.
 - Show the narrative visually through contrast, sequence, hierarchy, cause/effect, before/after, or movement through a workflow.
-- Preserve deck continuity with recurring motifs such as a DNA double helix, beams, nodes, panels, icons, section colors, or progress markers.
-- **Two-tone backgrounds:** Content slides use a white/light background for readability; cover, transition, and ending slides use a dark background as a bold "curtain" that marks structural pauses.
+- Preserve deck continuity with recurring motifs and consistent color assignments across every slide.
+- **Two-tone backgrounds:** Content slides use the white/light background for readability (`#FFFFFF` in academic style); cover, transition, and ending slides use the dark curtain background as structural pauses.
 - Do not name style plate files in this prose — plate selection belongs in the slide's `[Style: ...]` tag, and slides without one inherit the correct plate from their role.
 - **Page number:** On content slides (hook, content, call to action), include `Slide number: N` — the slide's own page number only. Never show the total page count (no `N/total`, no "N of M"). Cover, transition, and ending slides show no page number.
-- **Transition progress:** Transition slides show `progress bar k/total`, where k/total counts sections, not pages.
-- Keep generated-image text minimal; avoid dense labels, watermarks, fake logos, AI-generation stamps, other page numbers, and decorative text unless required.
+- **Transition progress:** Transition slides show `progress bar k/total`, where k/total counts sections, not pages. Localize the transition eyebrow to match the deck language (`研究路线` in Chinese, `ROADMAP` in English).
+- **Academic & negative guardrails:** Follow the active style rule and design brief `Avoid` list explicitly. When forbidden by the style/brief, state concrete exclusions in `[Visual:]` (no 3D protein ribbons, no upward trend/yield arrows, no trophies, no glows, no drop shadows, no fake percentage ticks on schematic bars, no skeletal chemical structures unless verified, no invented station or sample names, no English labels on Chinese slides).
 - When `[Reference:]` images or style plates are attached, extract concrete style rules from them and reuse those rules in later visual prompts.
 
 ## Speech Tags
 
-Write `[Speech:]` as natural presenter narration.
+Write `[Speech:]` as natural presenter narration paced for `1.0x` normal playback.
 
-- **Consistent with the slide:** Open on the title's message, walk the visual's focal contrast or sequence, and land on the bullets' takeaway (see Self-Consistency).
+- **Consistent with the slide:** Open on the `- **Message:**` claim, walk the visual's focal contrast or sequence, and land cleanly on the takeaway (see Self-Consistency).
 - Expand on the bullets with context, emphasis, transitions, callbacks to earlier slides, or examples not already visible on the slide.
-- Aim for 1-2 minutes (60-120 seconds) on content slides (hook, content, call to action) and about 30 seconds (20-40 seconds) on non-content slides (cover, transition, ending).
-- Time speech at about 150 English words or 300 Chinese characters per minute: roughly 150-300 words (300-600 characters) on a content slide and 50-100 words (100-200 characters) on a non-content slide.
+- **Timing budget:** Follow the deck plan's timing budget (`- Target duration:`, `- Content speech:`, `- Non-content speech:`, or per-slide `- Speech target:`) whenever provided. When no custom timing is set, default to 60–120 seconds on content slides (hook, content, call to action) and 20–40 seconds on non-content slides (cover, transition, ending).
+- **Calibrated speaking rates at `1.0x`:**
+  - **English (`en`):** ~150 words per minute (2.5 words/sec), counting extra syllable time for spelled-out acronyms/IDs (`CYP105D7`, `HPLC`), multi-digit numbers, percentages, and sentence/clause pauses.
+  - **Chinese (`zh`):** ~260–280 Chinese characters per minute in real TTS (`speech-2.8-hd` at `1.0x`), because embedded Latin acronyms, numerals, `%`, and punctuation pauses add ~15–25% over raw character counts. Size Chinese `[Speech:]` tags slightly leaner than naive `300 chars/min` arithmetic (for a 25s slot, write ~105–115 characters including acronyms/numbers, not 125+ characters).
 - On content slides, end with a short **bridge sentence** into the next slide — after the takeaway lands, not instead of it. The bridge previews the next idea; it must not replace this slide's message or fight the visual.
-- Keep the tone conversational, as if presenting live rather than reading a document.
+- Keep the tone conversational and natural, as if presenting live rather than reading a dense manuscript.
 
 ## Appendix Requirements
 
 The appendix defines **text-describable** deck-wide constraints only. Layout, composition, diagram, icon, motif, and animation styles belong in `[Visual:]` tags and the style plates.
 
-- **Theme:** Color palette with hex codes (primary accent, secondary accent, warning/de-emphasis colors), with light backgrounds for content slides and dark backgrounds for cover, transition, and ending slides.
-- **Fonts:** Title, body, and code fonts with weights and point sizes.
+- **Theme:** Color palette with hex codes (primary accent, secondary accent, warning/de-emphasis colors), with light/white backgrounds for content slides (`#FFFFFF` for academic) and dark curtain backgrounds for cover, transition, and ending slides.
+- **Fonts:** Language- and style-appropriate title, body, and code/monospace fonts with weights and point sizes (serif titles for academic; heavy sans titles for general).
 - **Format:** Optional numeric constants only (16:9 aspect ratio, safe-margin %, minimum contrast ratio).
 
 ## Plan format
@@ -238,15 +273,31 @@ The plan stage writes this shape. The write stage turns it into the full slide f
 
 ```markdown
 # PPT Outline: [Presentation Title]
+- Target duration: 290s (max 300s)
+- Content speech: 20-30s
+- Non-content speech: 15-20s
 
 ---
 
-## Slide 1: [Message title]
-- Role: cover|hook|content|transition|cta|ending
+## Slide 1: [Presentation Title]
+- Role: cover
+- Point: presenter and affiliation
+- Point: premise and objective
+- Evidence: F1, F2
+- Visual hook: dark curtain cover layout and signature motif
+[Reference: path/to/headshot.jpg]
+
+---
+
+## Slide 2: General Topic: Specific Topic
+- Role: hook|content|cta
 - Section: k/total
-- Point: one claim or step
-- Point: the next claim or step
+- Message: one plain sentence stating the core claim that advances the story
+- Point: first supporting claim or step
+- Point: second supporting claim or step
+- Point: third supporting claim or step
 - Evidence: F3, F7
+- Speech target: 25s
 - Visual hook: the focal object and layout in one line
 [Style: style_content.png]
 [Reference: path/to/image.png]
@@ -258,8 +309,9 @@ The plan stage writes this shape. The write stage turns it into the full slide f
 - **Fonts:** Title/body fonts and sizes
 ```
 
-- Each slide has a `Role:`, 2-4 `Point:` lines, and exactly one `Visual hook:`.
-- `facts.md` sits beside the plan and is required by the write stage. Each fact is one bullet, `- **F3 Short name.** The fact — citation`, with a unique ID. `Evidence:` lists the IDs a slide relies on; hook, content, and call-to-action slides cite at least one.
-- Transition titles keep the `Roadmap:` prefix and include `Section: k/total`, counting 1 to total in order, where total is the number of transitions. Any other slide that names a section uses the number of the transition it follows.
+- Deck-level timing lines (`- Target duration:`, `- Content speech:`, `- Non-content speech:`) sit optionally right under `# PPT Outline:` before the first `---`. Per-slide `- Speech target:` is also optional.
+- Each slide has a `Role:`, 2-4 `Point:` lines, and exactly one `Visual hook:`. Every `hook`, `content`, and `cta` slide also has a `"General Topic: Specific Topic"` title (`: ` or `：`), one `- Message:` line, and an `Evidence:` line citing fact IDs from `facts.md`.
+- `facts.md` sits beside the plan and is required by the write stage. Each fact is one bullet, `- **F3 Short name.** The fact — citation`, with a unique ID.
+- Transition titles keep the `Roadmap:` prefix and include `Section: k/total`, counting 1 to total in order, where total (`2-6`) is the number of transitions. Any other slide that names a section uses the number of the transition it follows.
 - `[Style:]` and `[Reference:]` are optional and are copied unchanged into the script.
-- `design_brief.md` sits beside the plan. Use `- **Field:** value` lines for topic family, mood, signature motif, avoid, language (`zh` or `en`), footer, cover eyebrow, cover title, cover support, content eyebrow, content title, and content stages (comma-separated).
+- `design_brief.md` sits beside the plan. Use `- **Field:** value` lines for topic family, mood, signature motif, avoid, language (`zh` or `en`), footer, cover eyebrow, cover title, cover support, content eyebrow, content title, content message, and content stages (comma-separated).

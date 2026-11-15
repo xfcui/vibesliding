@@ -44,10 +44,11 @@ BRIEF_FIELD_PATTERN: Final[re.Pattern[str]] = re.compile(
     r"^[-*]\s+\*\*(.+?):\*\*\s*(.+)$"
 )
 HEX_PATTERN: Final[re.Pattern[str]] = re.compile(r"#[0-9A-Fa-f]{6}")
-COVER_TITLE_SEPARATORS: Final[tuple[str, ...]] = (" — ", " – ", " - ", ": ")
+COVER_TITLE_SEPARATORS: Final[tuple[str, ...]] = (" — ", " – ", " - ", ": ", "：")
 
 DEFAULT_DARK: Final[str] = "#101418"
 DEFAULT_LIGHT: Final[str] = "#F7F8FA"
+ACADEMIC_CONTENT_BG: Final[str] = "#FFFFFF"
 DEFAULT_ACCENT: Final[str] = "#2563EB"
 DEFAULT_INK: Final[str] = "#101418"
 DEFAULT_MUTED: Final[str] = "#5B6470"
@@ -69,7 +70,45 @@ STYLE_PATHS_BY_ROLE: Final[Mapping[SlideRole, tuple[str, ...]]] = {
 StyleSelectFn = Callable[[str, Path, int], int]
 
 
+def _academic_mood(mood: str) -> bool:
+    """True when the brief asks for a journal or thesis-defense plate."""
+    folded = mood.lower()
+    return any(token in folded for token in ("academic", "journal")) or any(
+        token in mood for token in ("学术", "期刊", "答辩")
+    )
+
+
+def _shared_style_rules(style: "DeckStyle") -> str:
+    return f"""# TWO-TONE DECK SYSTEM
+Each plate uses exactly one background tone, set in its CONSTRAINTS. Never mix both tones in one plate.
+
+# RULES
+- Short placeholder labels only — no sentences, no paragraphs, no lorem ipsum.
+- No typography specimens, font showcases, or color swatches with hex codes.
+- Correct spelling, high contrast, crisp vector-quality edges, everything inside the safe margin from
+  GLOBAL VISUAL REQUIREMENTS (5 % when it names none).
+- NO watermarks, fake logos, AI-generation stamps, or photorealistic human faces.
+- On-slide language: {style.language}. Copy the supplied words exactly. Do not translate them.
+
+# TOPIC FAMILY
+{style.topic_family}
+Mood: {style.mood}
+Never depict: {style.avoid}
+
+# REFERENCE IMAGE
+If a reference plate is attached, reuse its accent colors, type hierarchy, line weights, and signature motif so
+the plates belong to one deck — but use the background tone THIS prompt asks for, even when it is the opposite
+of the reference.
+"""
+
+
 def style_system_prompt(style: "DeckStyle") -> str:
+    if _academic_mood(style.mood):
+        return _academic_system_prompt(style)
+    return _editorial_system_prompt(style)
+
+
+def _editorial_system_prompt(style: "DeckStyle") -> str:
     return f"""You are a brand designer at a top studio producing the MASTER STYLE PLATE for a
 conference keynote deck. Generate one 1920×1080 (16:9) slide image that defines the deck's reusable visual
 system: background tone, typographic hierarchy, layout grid, deck furniture, and one signature motif.
@@ -93,27 +132,41 @@ system: background tone, typographic hierarchy, layout grid, deck furniture, and
 Include the quiet details a designed deck has: a consistent left margin shared by every zone, a thin rule or
 corner mark that frames the composition, and small footer type (deck name, slide number) where requested.
 
-# TWO-TONE DECK SYSTEM
-Each plate uses exactly one background tone, set in its CONSTRAINTS. Never mix both tones in one plate.
+{_shared_style_rules(style)}"""
 
-# RULES
-- Short placeholder labels only — no sentences, no paragraphs, no lorem ipsum.
-- No typography specimens, font showcases, or color swatches with hex codes.
-- Correct spelling, high contrast, crisp vector-quality edges, everything inside the safe margin from
-  GLOBAL VISUAL REQUIREMENTS (5 % when it names none).
-- NO watermarks, fake logos, AI-generation stamps, or photorealistic human faces.
-- On-slide language: {style.language}. Copy the supplied words exactly. Do not translate them.
 
-# TOPIC FAMILY
-{style.topic_family}
-Mood: {style.mood}
-Never depict: {style.avoid}
+def _academic_system_prompt(style: "DeckStyle") -> str:
+    return f"""You are designing the MASTER STYLE PLATE for a university research defense, the kind a
+thesis committee reads on a projector. Generate one 1920×1080 (16:9) slide that defines a reusable academic
+system: a pure white content field or a dark curtain, a serif title hierarchy, a measurable grid, and one scientific figure.
 
-# REFERENCE IMAGE
-If a reference plate is attached, reuse its accent colors, type hierarchy, line weights, and signature motif so
-the plates belong to one deck — but use the background tone THIS prompt asks for, even when it is the opposite
-of the reference.
-"""
+# ACADEMIC FIGURE
+- Thesis defense and journal figure. Quiet, precise, and readable across a lecture hall.
+- Content slides use a pure white field, {ACADEMIC_CONTENT_BG}. If GLOBAL VISUAL REQUIREMENTS names
+  another light, cream, ivory, or gray color, the content canvas is still {ACADEMIC_CONTENT_BG}.
+  A 3–6 % panel tint may sit on that white field. The canvas stays white.
+- Exactly ONE signature motif, drawn as a flat scientific schematic: hairline strokes, flat color bands,
+  simple geometric nodes. Echo it once, small. Do not redraw it as a textured illustration.
+- No brand campaign, app-icon badges, decorative corner brackets, wood grain, drop shadows, glows,
+  3D renders, or photos.
+- Depth comes from alignment and line weight: a hairline rule under the title, 1–2 px strokes, and
+  3–6 % panel tints. No noise and no grain.
+- On the dark curtain and the white content base the motif stays a small mark in a margin. It becomes a
+  graphical abstract only on the cover. The teaching plate keeps the content grid open.
+
+# TYPOGRAPHIC HIERARCHY (a journal heading, projected)
+- Follow the fonts named in GLOBAL VISUAL REQUIREMENTS. When they name 思源宋体 or another serif, the
+  title is that serif: large, even color, left aligned, with the modest contrast of a journal heading.
+- Eyebrow: small short label in the accent color, not widely tracked display type.
+- Support line and footer: a plain gothic, clearly smaller than the title.
+- Indices, chips, and page numbers: small monospace numerals.
+- Real size contrast, one shared grid, one shared left margin.
+
+# DECK FURNITURE
+A consistent left margin, one hairline rule under the title, and small footer type where requested.
+No ornamental frame.
+
+{_shared_style_rules(style)}"""
 
 
 @dataclass
@@ -134,6 +187,7 @@ class DeckStyle:
     cover_support: str
     content_eyebrow: str
     content_title: str
+    content_message: str = ""
     content_stages: list[str] = field(default_factory=list)
     sections: list[str] = field(default_factory=list)
     dark_bg: str = DEFAULT_DARK
@@ -152,7 +206,7 @@ class DeckStyle:
         stages = _split_labels(fields.get("content stages", ""))
         language = (fields.get("language") or _guess_language(script)).strip() or "en"
         footer = fields.get("footer") or _footer_from_title(display)
-        return cls(
+        style = cls(
             title=title,
             display_title=display,
             appendix=appendix,
@@ -171,14 +225,22 @@ class DeckStyle:
             content_title=fields.get("content title") or (
                 "核验" if language.startswith("zh") else "CHECK THE CLAIM"
             ),
+            content_message=fields.get("content message") or (
+                "对齐对照后再比较，结论直接可测。"
+                if language.startswith("zh")
+                else "Match controls before comparing outcomes."
+            ),
             content_stages=stages or (["一看", "一比", "一证"] if language.startswith("zh") else ["LOOK", "COMPARE", "CHECK"]),
             sections=sections or ["SECTION"],
-            dark_bg=_hex_near(appendix, ("dark", "curtain", "navy"), DEFAULT_DARK),
-            light_bg=_hex_near(appendix, ("light", "white", "content"), DEFAULT_LIGHT),
-            accent=_hex_near(appendix, ("accent", "primary"), DEFAULT_ACCENT),
-            ink=_hex_near(appendix, ("ink", "text"), DEFAULT_INK),
+            dark_bg=_hex_near(appendix, ("dark", "curtain", "navy", "深色", "幕布"), DEFAULT_DARK),
+            light_bg=_hex_near(appendix, ("light", "white", "浅纸", "浅色"), DEFAULT_LIGHT),
+            accent=_hex_near(appendix, ("accent", "primary", "主色"), DEFAULT_ACCENT),
+            ink=_hex_near(appendix, ("ink", "text", "文字"), DEFAULT_INK),
             muted=_hex_near(appendix, ("muted", "slate", "gray", "grey"), DEFAULT_MUTED),
         )
+        if _academic_mood(style.mood):
+            style.light_bg = ACADEMIC_CONTENT_BG
+        return style
 
 
 @dataclass
@@ -262,12 +324,28 @@ def _footer_from_title(title: str) -> str:
 
 
 def _hex_near(appendix: str, needles: tuple[str, ...], default: str) -> str:
-    for line in appendix.splitlines():
-        lower = line.lower()
-        if any(needle in lower for needle in needles):
-            found = HEX_PATTERN.search(line)
+    """Return the hex written next to the first matching color role.
+
+    A Chinese theme line names several roles, so the hex has to sit beside the
+    matched word. Prefer a code just after the word, then one just before it.
+    """
+    lower = appendix.lower()
+    for needle in needles:
+        needle_lower = needle.lower()
+        start = 0
+        while True:
+            index = lower.find(needle_lower, start)
+            if index < 0:
+                break
+            after = appendix[index + len(needle) : index + len(needle) + 48]
+            found = HEX_PATTERN.search(after)
             if found:
                 return found.group(0)
+            before = appendix[max(0, index - 24) : index]
+            found_before = list(HEX_PATTERN.finditer(before))
+            if found_before:
+                return found_before[-1].group(0)
+            start = index + len(needle_lower)
     return default
 
 
@@ -283,11 +361,20 @@ def _visual_requirements_block(style: DeckStyle) -> str:
 
 
 def _motif_block(style: DeckStyle) -> str:
+    if _academic_mood(style.mood):
+        drawing = (
+            "Draw the mark as a flat journal schematic: equal-weight color bands, hairline nodes, "
+            "no texture, no shaded icons, no badges.\n"
+            "Keep it a small margin mark on the base plates and on the teaching plate. "
+            "On the cover it may fill the right half as a graphical abstract.\n"
+        )
+    else:
+        drawing = "Keep the mark small on teaching plates and large only on the cover.\n"
     return (
         "# SIGNATURE MOTIF\n"
         f"{style.motif}\n"
         f"Never: {style.avoid}\n"
-        "Keep the mark small on teaching plates and large only on the cover.\n"
+        f"{drawing}"
     )
 
 
@@ -316,6 +403,28 @@ def build_style_ref_jobs(style: DeckStyle) -> list[StyleRefJob]:
     stages = "    ".join(style.content_stages)
     stage_count = len(style.content_stages)
     topic = f'Presentation topic (context only, do not typeset): "{style.title}"'
+    academic = _academic_mood(style.mood)
+    content_background = (
+        f"White content field only: {style.light_bg}. The canvas is pure white."
+        if academic
+        else f"Light background only: {style.light_bg}."
+    )
+    dark_title = (
+        f"Serif title in a light color, the face named in GLOBAL VISUAL REQUIREMENTS. "
+        f"One hairline rule in {style.accent}."
+        if academic
+        else f"Heavy title in a light color. One 2 px accent rule in {style.accent}."
+    )
+    cover_lead = (
+        "Design a thesis-defense cover on one 1920×1080 canvas."
+        if academic
+        else "Design a bold lecture cover on one 1920×1080 canvas."
+    )
+    cover_title = (
+        f"Left side: eyebrow, then the title in large serif type, then the support line in {style.muted}."
+        if academic
+        else f"Left side: eyebrow, then the title in huge heavy type, then the support line in {style.muted}."
+    )
 
     dark = f"""CREATE STYLE PLATE: DARK CURTAIN BASE (non-content slides)
 {topic}
@@ -331,7 +440,7 @@ cover, roadmap transitions, and ending.
 
 # COMPOSITION
 - Flat, quiet field. Shared left margin. Small motif beside the eyebrow.
-- Heavy title in a light color. One 2 px accent rule in {style.accent}.
+- {dark_title}
 - Central working zone: one low-contrast panel. Generous negative space.
 - Footer baseline with {style.footer} left. No slide number: cover, roadmap, and ending slides never show one.
 {motif}
@@ -362,7 +471,7 @@ Do not copy its dark background. Build the light half of the same deck.
 - Footer {style.footer} left and monospaced 01 right in {style.muted}.
 {motif}
 # CONSTRAINTS
-- Light background only: {style.light_bg}. No dark curtain.
+- {content_background} No dark curtain.
 - NO roadmap chips, diagrams, bullet text, logos, or extra words.
 """
 
@@ -370,7 +479,7 @@ Do not copy its dark background. Build the light half of the same deck.
 {topic}
 {visual}
 {SPELLING_RULES}
-Design a bold lecture cover on one 1920×1080 canvas.
+{cover_lead}
 
 # ON-SLIDE TEXT (render these words only, spelled exactly)
 - Eyebrow: {style.cover_eyebrow}
@@ -379,7 +488,7 @@ Design a bold lecture cover on one 1920×1080 canvas.
 
 # COMPOSITION
 - Match the dark base margins, line weights, and type.
-- Left side: eyebrow, then the title in huge heavy type, then the support line in {style.muted}.
+- {cover_title}
 - Right side: one large signature motif. Keep breathing room around it. No footer and no slide number.
 {motif}
 # CONSTRAINTS
@@ -422,19 +531,20 @@ sequence, not one rigid template.
 # ON-SLIDE TEXT (render these words only, spelled exactly)
 - Eyebrow: {style.content_eyebrow}
 - Title: {style.content_title}
+- Lead message: {style.content_message}
 - Stage labels: {stages}
 - Footer left: {style.footer}
 - Footer right: 02
 
 # COMPOSITION
 - Match the light base margins, title baseline, and footer.
-- Header stays short: eyebrow, title, accent rule.
+- Header stays short: eyebrow, title, accent rule, then one 1-line lead message subtitle directly beneath the rule.
 - Main area: a horizontal workflow of {stage_count} stages inside a light panel, thin connectors, accent {style.accent}.
 - Keep most of the canvas usable for real slide content.
 - Footer {style.footer} left, page number 02 right — the page only, never a total.
 {motif}
 # CONSTRAINTS
-- Light background only: {style.light_bg}. Near-black body text.
+- {content_background} Near-black body text.
 - No logos, dense paragraphs, or extra words.
 """
 

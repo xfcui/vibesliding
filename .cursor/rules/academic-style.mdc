@@ -1,0 +1,67 @@
+---
+description: Academic dual-tone deck style for a thesis defense, grant proposal, or journal figure. Use when the design brief Mood contains academic, journal, 学术, 期刊, or 答辩.
+alwaysApply: false
+---
+
+# Academic style
+
+Use this for a thesis defense, grant defense, or journal figure that a committee can read across a lecture hall. Supports both Chinese (`zh`) and English (`en`). A deck follows this rule alone.
+
+## Dual tone
+
+- Content slides (hook, teaching, call to action) use a pure white field, `#FFFFFF`, with `style_content.png` and `style_base_content.png`.
+- Cover, transition, and ending slides use the dark curtain only (e.g. `#102028` or `#14281F`). Cover and ending use `style_cover.png` plus `style_base_noncontent.png`. Transitions use `style_transition.png` plus `style_base_noncontent.png`.
+- One plate, one background. A dark plate stays off a content slide. A white plate stays off a curtain slide.
+- The appendix `Theme` names `#FFFFFF` for content slides and the dark-curtain hex. Every content `[Visual:]` names that white field. `[Visual:]` does not name style-plate files.
+- A 3–6% panel tint may sit on the white field. The canvas stays pure white. Cream, ivory, warm paper, and gray paper stay out.
+- One signature motif. It stays a small margin mark on the base and teaching plates and may fill the right half of the cover as a graphical abstract.
+
+## Mood
+
+The design-brief `Mood` line includes one of `academic`, `journal`, `学术`, `期刊`, or `答辩`. Plate generation selects the academic prompt from those words and forces the content canvas to `#FFFFFF`.
+
+## Type and Layout by Language
+
+- **Chinese (`zh`):**
+  - **Title:** Serif (`思源宋体` / `Source Han Serif SC` Medium/SemiBold, 34–38 pt), left aligned, modest contrast, one 1 px hairline accent rule below.
+  - **Eyebrow (`General Topic`):** Short accent label in `思源黑体` Regular (14–16 pt); on `Roadmap:` slides use `研究路线`.
+  - **Lead message (`- **Message:**`):** 1-line subtitle directly beneath the hairline title rule in `思源黑体` Medium/Regular (18–20 pt), crisp ink color, without printing a `Message:` or `主旨:` prefix.
+  - **Body & footer:** Plain gothic (`思源黑体` Regular, 16–18 pt).
+  - **Indices, page numbers, progress fraction:** Monospace numerals (14 pt).
+- **English (`en`):**
+  - **Title:** Serif (`Source Serif 4` / `Libertinus Serif` / `Georgia` SemiBold, 36–40 pt), left aligned, modest contrast, one 1 px hairline accent rule below.
+  - **Eyebrow (`General Topic`):** Short accent label in `Source Sans 3` / `Inter` (14–15 pt); on `Roadmap:` slides use `ROADMAP`.
+  - **Lead message (`- **Message:**`):** 1-line subtitle directly beneath the hairline title rule in `Source Sans 3` / `Inter` Medium (18–20 pt), without printing `Message:`.
+  - **Body & footer:** Clean sans (`Source Sans 3` / `Inter` Regular, 16–18 pt).
+  - **Indices, page numbers, progress fraction:** `JetBrains Mono` or monospace numerals (14 pt).
+
+## Cover & Scientific Visual Guardrails
+
+- **Cover (`Slide 1`):** Preserve the official project/thesis title verbatim. For grant or defense decks, highlight the applicant/presenter, affiliation, and key collaborators cleanly; when `[Reference:]` portrait photos are attached, crop all portraits uniformly (identical aspect ratio and head-and-shoulders framing) and specify their studio clothing/background faithfully.
+- **Flat 2D scientific schematics only:** Use hairline strokes, equal-weight color bands, labeled molecular/pathway nodes, and simple geometric shapes.
+- **Strict exclusions:** Leave out brand campaigns, app-icon badges, decorative frames, wood/paper texture, drop shadows, glows, 3D renders or 3D protein ribbons, trophy icons, unmeasured upward trend/yield arrows, fake percentage ticks on qualitative schematic bars, hallucinated skeletal chemical formulas, and unrequested photos.
+
+## Examples
+
+```markdown
+# Good (Chinese academic)
+- **Mood:** academic defense, 答辩, 思源宋体
+- **Language:** zh
+- **Theme:** Content slides #FFFFFF. Cover, transition, and ending use dark curtain #102028. Accent #1F4E79. Ink #1A1A1A. Muted #5C6B73.
+- **Fonts:** Titles 思源宋体 Medium 36 pt; lead message and body 思源黑体 Regular 18 pt; indices monospace 14 pt.
+## Slide 4: 新酶发现：层内随机抽样对比
+- **Message:** 按序列一致性分层并对齐条数后，冷泉候选在远缘层里更常做出普伐他汀。
+[Visual: Pure white field #FFFFFF. Eyebrow `新酶发现`, serif title `层内随机抽样对比` with 1 px #1F4E79 hairline rule and 1-line lead message subtitle beneath it. Flat 2D schematic comparison bars with no 3D ribbons and no fake percentage ticks. Slide number: 4]
+
+# Good (English academic)
+- **Mood:** academic journal seminar
+- **Language:** en
+- **Theme:** Content slides #FFFFFF. Cover, transition, and ending use dark curtain #14281F. Accent #1F6B4A.
+- **Fonts:** Titles Source Serif 4 SemiBold 36 pt; lead message and body Inter Regular 18 pt; indices JetBrains Mono 14 pt.
+[Visual: Pure white field #FFFFFF. Three flat schematic panels with hairline rules. Slide number: 4]
+
+# Bad
+- **Mood:** restrained editorial lecture
+- **Theme:** Content slides use warm paper #F4F0E6.
+[Visual: Cream paper, heavy sans title, 3D protein ribbon, trophy icon, drop shadow.]
+```

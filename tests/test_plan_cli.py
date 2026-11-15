@@ -49,9 +49,10 @@ PLAN = """# PPT Outline: Loop
 
 ---
 
-## Slide 5: Practice The Loop
+## Slide 5: Practice: Loop the Same Test
 - Role: content
 - Section: 3/3
+- Message: Repeating short tests beats one-shot plans.
 - Point: One pass
 - Point: Then another
 - Evidence: F1
@@ -147,3 +148,45 @@ def test_plan_cli_missing_plan(tmp_path: Path) -> None:
     result = CliRunner().invoke(main, ["--plan", str(tmp_path / "plan_1.md")])
     assert result.exit_code != 0
     assert "Plan file not found" in result.output
+
+
+def test_validate_plan_accepts_two_transitions() -> None:
+    two_sec_plan = (
+        PLAN.replace(
+            "\n---\n\n## Slide 4: Roadmap: Keep It\n- Role: transition\n- Section: 3/3\n- Point: Act three\n- Point: Close\n- Visual hook: roadmap chips, progress bar 3/3\n",
+            "",
+        )
+        .replace("## Slide 5:", "## Slide 4:")
+        .replace("- Section: 3/3", "- Section: 2/2")
+        .replace("/3", "/2")
+    )
+    assert validate_plan(two_sec_plan, FACTS).ok
+
+
+def test_validate_plan_flags_missing_message_and_non_colon_title() -> None:
+    bad = PLAN.replace("## Slide 5: Practice: Loop the Same Test", "## Slide 5: Practice Loop").replace(
+        "- Message: Repeating short tests beats one-shot plans.\n", ""
+    )
+    warnings = validate_plan(bad, FACTS).warnings
+    assert any("General Topic: Specific Topic" in w for w in warnings)
+    assert any("missing '- Message:'" in w for w in warnings)
+
+
+def test_parse_plan_timing_headers_and_per_slide_target() -> None:
+    timed_plan = (
+        "# PPT Outline: Timed Talk\n"
+        "- Target duration: 4:50 (max 5:00)\n"
+        "- Content speech: 20-30s\n"
+        "- Non-content speech: 15-20s\n\n---\n\n"
+        + PLAN.split("---\n\n", 1)[1].replace(
+            "- Evidence: F1\n",
+            "- Evidence: F1\n- Speech target: 25s\n",
+        )
+    )
+    doc = parse_plan(timed_plan)
+    assert doc.timing.target_seconds == 290.0
+    assert doc.timing.max_total_seconds == 300.0
+    assert doc.timing.content_range == (20.0, 30.0)
+    assert doc.timing.noncontent_range == (15.0, 20.0)
+    assert doc.slides[4].speech_target == (20.0, 30.0)
+

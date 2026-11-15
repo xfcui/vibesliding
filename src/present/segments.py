@@ -32,6 +32,41 @@ def audio_path_for_image(image_path: Path) -> Path:
     return image_path.with_suffix(".mp3")
 
 
+def speech_sidecar_path(image_path: Path) -> Path:
+    """Return the sidecar path recording the exact speech text synthesized for *image_path*."""
+    return image_path.with_suffix(".speech.txt")
+
+
+def existing_slide_audio(image_path: Path) -> Path | None:
+    """Return slide audio already on disk, preferring MP3 then WAV."""
+    for suffix in (".mp3", ".wav"):
+        candidate = image_path.with_suffix(suffix)
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+def speech_audio_is_stale(image_path: Path, speech_text: str | None) -> bool:
+    """True when slide audio is missing or its ``.speech.txt`` sidecar differs.
+
+    Legacy audio files without a ``.speech.txt`` sidecar are treated as current
+    unless ``--force-tts`` is passed.
+    """
+    if existing_slide_audio(image_path) is None:
+        return True
+    sidecar = speech_sidecar_path(image_path)
+    if not sidecar.is_file():
+        return False
+    return sidecar.read_text(encoding="utf-8").strip() != (speech_text or "").strip()
+
+
+def write_speech_sidecar(image_path: Path, speech_text: str | None) -> Path:
+    """Persist the synthesized speech text next to the slide audio for staleness checks."""
+    sidecar = speech_sidecar_path(image_path)
+    sidecar.write_text((speech_text or "").strip(), encoding="utf-8")
+    return sidecar
+
+
 def collect_slide_segments(
     image_dir: Path,
     outline_text: str,

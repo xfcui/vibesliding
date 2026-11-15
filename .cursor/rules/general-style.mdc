@@ -1,0 +1,65 @@
+---
+description: General dual-tone keynote style. Use when the design brief Mood has none of academic, journal, 学术, 期刊, or 答辩. Default mood is restrained editorial lecture.
+alwaysApply: false
+---
+
+# General style
+
+Use this for a conference keynote, product talk, or technical lecture. Supports both English (`en`) and Chinese (`zh`). A deck follows this rule alone.
+
+## Dual tone
+
+- Content slides (hook, teaching, call to action) use the light field named in the appendix (e.g. `#F7F8FA` or `#F4F1EA`), with `style_content.png` and `style_base_content.png`.
+- Cover, transition, and ending slides use the dark curtain only (e.g. `#101418`). Cover and ending use `style_cover.png` plus `style_base_noncontent.png`. Transitions use `style_transition.png` plus `style_base_noncontent.png`.
+- One plate, one background. A dark plate stays off a content slide. A light plate stays off a curtain slide.
+- The appendix `Theme` names the light hex and the dark hex. `[Visual:]` does not name style-plate files.
+- One signature motif. It stays small on teaching plates and may grow only on the cover.
+
+## Mood
+
+Keep `academic`, `journal`, `学术`, `期刊`, and `答辩` out of `Mood`. Plate generation then uses the general prompt. The code default is `restrained editorial lecture`.
+
+## Type and Layout by Language
+
+- **English (`en`):**
+  - **Title:** Heavy, tight-tracked sans-serif (`Inter ExtraBold` / `Plus Jakarta Sans` Bold, 40–48 pt) with strong size contrast and a 2 px accent rule below.
+  - **Eyebrow (`General Topic`):** Small wide-tracked uppercase label in the accent color (`13–14 pt`); on `Roadmap:` slides use `ROADMAP`.
+  - **Lead message (`- **Message:**`):** 1-line subtitle directly beneath the 2 px accent rule in clean sans (`Inter Medium`, 20 pt) in muted/ink tone, without printing `Message:`.
+  - **Body & footer:** Clean sans (`Inter Regular`, 18–20 pt); support type is lighter and muted.
+  - **Indices & page numbers:** Crisp monospace (`JetBrains Mono`, 14 pt).
+- **Chinese (`zh`):**
+  - **Title:** Heavy, tight-tracked sans-serif (`思源黑体 Bold/Heavy` / `PingFang SC Semibold`, 38–44 pt) with a 2 px accent rule below.
+  - **Eyebrow (`General Topic`):** Short accent label in `思源黑体 Medium` (14–16 pt); on `Roadmap:` slides use `演讲路线`.
+  - **Lead message (`- **Message:**`):** 1-line subtitle directly beneath the 2 px accent rule in `思源黑体 Medium` (18–20 pt), without printing `Message:` or `主旨:`.
+  - **Body & footer:** `思源黑体 Regular` (18 pt), generous line spacing.
+  - **Indices & page numbers:** Monospace numerals (14 pt).
+
+## Motif & Visual Discipline
+
+- Exactly one geometric motif.
+- Depth comes from alignment, hairline borders, and 3–6% panel tints. Leave out noise, grain, heavy glows, 3D renders, and unrequested photos.
+- The plate looks finished: a designed keynote, with the craft of a real deck.
+
+## Examples
+
+```markdown
+# Good (English general)
+- **Mood:** restrained editorial lecture
+- **Language:** en
+- **Theme:** Content slides #F7F8FA. Cover, transition, and ending use dark curtain #101418. Accent #2563EB.
+- **Fonts:** Titles Inter ExtraBold 44 pt; lead message Inter Medium 20 pt; body Inter Regular 18 pt.
+## Slide 4: Boundaries: Clear Interfaces Beat Clever Coupling
+- **Message:** Narrow contracts stop cascading failures before they cross stage boundaries.
+[Visual: Light field #F7F8FA. Eyebrow `BOUNDARIES`, heavy sans title `Clear Interfaces Beat Clever Coupling`, 2 px #2563EB rule, 1-line lead message subtitle beneath it, one geometric mark. Slide number: 4]
+
+# Good (Chinese general)
+- **Mood:** restrained editorial lecture
+- **Language:** zh
+- **Theme:** Content slides #F7F8FA. Cover, transition, and ending use dark curtain #101418. Accent #2563EB.
+- **Fonts:** Titles 思源黑体 Heavy 40 pt; lead message and body 思源黑体 Regular 18 pt.
+
+# Bad
+- **Mood:** academic journal defense
+- **Theme:** Content slides #FFFFFF with 思源宋体.
+[Visual: Serif journal schematic, hairline rule, cream paper texture.]
+```

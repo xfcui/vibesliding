@@ -10,6 +10,7 @@ from src.core.validate import (
     MIN_TRANSITION_SLIDES,
     OutlineValidation,
     SLIDE_HEADER_PATTERN,
+    is_topic_colon_title,
 )
 from src.plan.parse import PLAN_ROLES, PlanDocument, parse_plan
 
@@ -45,6 +46,17 @@ def validate_plan(text: str, facts: str | None = None) -> OutlineValidation:
                 warnings.append(f"{label} transition title should start with 'Roadmap:'.")
         if slide.role == "transition" and not slide.section:
             warnings.append(f"{label} missing '- Section: k/total' line.")
+        if slide.role in CONTENT_ROLES:
+            if not is_topic_colon_title(slide.title):
+                warnings.append(
+                    f"{label} content title should follow 'General Topic: Specific Topic' format."
+                )
+            if not slide.message:
+                warnings.append(f"{label} missing '- Message:' line.")
+            elif slide.message_count > 1:
+                warnings.append(
+                    f"{label} has {slide.message_count} Message lines; expected 1."
+                )
         if not 2 <= len(slide.points) <= 4:
             warnings.append(
                 f"{label} has {len(slide.points)} Point line(s); expected 2-4."
@@ -131,16 +143,33 @@ def section_count(document: PlanDocument) -> int:
 
 
 def format_plan_report(document: PlanDocument) -> list[str]:
-    """Human-readable role, section, and content counts."""
+    """Human-readable role, section, timing, and content counts."""
     counts = plan_counts(document)
     role_bits = [
         f"{role} {counts[role]}"
         for role in (*PLAN_ROLES, "unknown")
         if counts[role]
     ]
-    return [
+    lines = [
         f"Slides: {len(document.slides)}",
         f"Content slides: {content_slide_count(document)}",
         f"Sections: {section_count(document)}",
         "Roles: " + (", ".join(role_bits) if role_bits else "none"),
     ]
+    timing = document.timing
+    if timing.target_seconds or timing.content_range or timing.noncontent_range:
+        parts: list[str] = []
+        if timing.target_seconds:
+            parts.append(f"target {timing.target_seconds:.0f}s")
+        if timing.max_total_seconds:
+            parts.append(f"max {timing.max_total_seconds:.0f}s")
+        if timing.content_range:
+            parts.append(
+                f"content {timing.content_range[0]:.0f}-{timing.content_range[1]:.0f}s"
+            )
+        if timing.noncontent_range:
+            parts.append(
+                f"non-content {timing.noncontent_range[0]:.0f}-{timing.noncontent_range[1]:.0f}s"
+            )
+        lines.append("Timing: " + ", ".join(parts))
+    return lines

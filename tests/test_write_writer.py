@@ -15,7 +15,7 @@ from src.write.prompts import (
     select_relevant_facts,
     writing_sections,
 )
-from src.write.writer import check_slide_body, write_script
+from src.write.writer import _canonical_body, check_slide_body, write_script
 
 PLAN = """# PPT Outline: Loop
 
@@ -30,8 +30,9 @@ PLAN = """# PPT Outline: Loop
 
 ---
 
-## Slide 2: Practice The Loop
+## Slide 2: Practice: Loop the Same Test
 - Role: content
+- Message: Loops beat one-shot plans.
 - Point: Repeat
 - Point: Measure
 - Evidence: facts.md — nine flights
@@ -45,12 +46,12 @@ PLAN = """# PPT Outline: Loop
 - **Theme:** Navy
 """
 
-CONTENT_BODY = """- **Repeat:** Each pass is short
+CONTENT_BODY = """- **Message:** Loops beat one-shot plans
+- **Repeat:** Each pass is short
 - **Measure:** Count what changed
 - **Keep:** Leave the rest
 - **Drop:** Cut what failed
 - **Again:** Start the next pass
-- Core insight: Loops beat one-shot plans
 [Visual: two columns, before and after. Slide number: 2]
 [Speech: This is the loop, and next we close.]
 """
@@ -244,8 +245,39 @@ def test_system_prompt_speech_length_follows_role() -> None:
     document = parse_plan(PLAN)
     cover = build_system_prompt("## Writing Standards\nx\n", document.slides[0])
     content = build_system_prompt("## Writing Standards\nx\n", document.slides[1])
-    assert "about 30 seconds" in cover and "visual outweighs the text" in cover
-    assert "1-2 minutes" in content and "about 30 seconds" not in content
+    assert "about 20-40 seconds" in cover and "visual outweighs the text" in cover
+    assert "about 60-120 seconds" in content and "about 20-40 seconds" not in content
+
+
+def test_system_prompt_uses_plan_timing_and_academic_zh_brief() -> None:
+    timed_plan = (
+        "# PPT Outline: 深海课题\n"
+        "- Target duration: 290s (max 300s)\n"
+        "- Content speech: 20-30s\n\n---\n\n"
+        + PLAN.split("---\n\n", 1)[1]
+    )
+    document = parse_plan(timed_plan)
+    brief = "- **Mood:** academic defense, 答辩, 思源宋体\n- **Language:** zh\n- **Avoid:** 3D, 奖杯\n"
+    prompt = build_system_prompt(
+        "## Writing Standards\nx\n",
+        document.slides[1],
+        timing=document.timing,
+        style_brief=brief,
+    )
+    assert "about 20-30 seconds of Chinese narration" in prompt
+    assert "#FFFFFF" in prompt
+    assert "Avoid list" in prompt
+    assert "3D, 奖杯" in prompt
+
+
+def test_content_slide_rejects_missing_message_bullet() -> None:
+    slide = parse_plan(PLAN).slides[1]
+    body_without_message = CONTENT_BODY.replace(
+        "- **Message:** Loops beat one-shot plans",
+        "- **Start:** Loops beat one-shot plans",
+    )
+    reasons = " ".join(check_slide_body(body_without_message, slide))
+    assert "Message" in reasons
 
 
 def test_cover_prompt_has_no_page_number() -> None:
@@ -268,6 +300,25 @@ def test_content_page_number_rejects_totals_and_wrong_page(marker: str) -> None:
 def test_content_page_number_passes_without_total() -> None:
     slide = parse_plan(PLAN).slides[1]
     assert check_slide_body(CONTENT_BODY, slide) == []
+
+
+def test_tag_body_after_closing_bracket_is_kept() -> None:
+    slide = parse_plan(PLAN).slides[1]
+    body = """- **Message:** Loops beat one-shot plans
+- **Repeat:** Each pass is short
+- **Measure:** Count what changed
+- **Keep:** Leave the rest
+- **Drop:** Cut what failed
+- **Again:** Start the next pass
+
+[Visual:] two columns, before and after. Slide number: 2.
+
+[Speech:] This is the loop, and next we close.
+"""
+    assert check_slide_body(body, slide) == []
+    canonical = _canonical_body(body, slide)
+    assert "[Visual: two columns, before and after. Slide number: 2.]" in canonical
+    assert "[Speech: This is the loop, and next we close.]" in canonical
 
 
 def test_cover_with_page_number_fails() -> None:

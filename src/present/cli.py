@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from pathlib import Path
 
 import click
@@ -11,10 +12,12 @@ from dotenv import load_dotenv
 
 from src.render.cli import parse_page_spec
 from src.core.config import (
-    DEFAULT_MINIMAX_TTS_MODEL,
-    DEFAULT_MINIMAX_TTS_VOICE,
+    OpenRouterTtsConfig,
     load_minimax_tts_config,
+    load_openrouter_tts_config,
+    load_present_tts_config,
 )
+from src.core.validate import CJK_CHAR_PATTERN
 from src.core.paths import (
     DEFAULT_SCRIPT_PATH,
     DEFAULT_WORK_DIR,
@@ -23,8 +26,13 @@ from src.core.paths import (
     timestamp_from_image_dir,
     timestamp_slug,
 )
-from src.present.mux import build_presentation_video
-from src.present.segments import collect_slide_segments
+from src.present.mux import build_presentation_video, probe_duration_seconds
+from src.present.segments import (
+    collect_slide_segments,
+    existing_slide_audio,
+    speech_audio_is_stale,
+    write_speech_sidecar,
+)
 
 load_dotenv()
 
@@ -68,6 +76,31 @@ def _resolve_script_path(
     return chosen
 
 
+_LATIN_LETTER = re.compile(r"[A-Za-z]")
+
+
+def narration_is_chinese(texts: list[str]) -> bool:
+    """True when the speech to synthesize is mainly Chinese.
+
+    A handful of CJK characters in an English script stays on OpenRouter.
+    Chinese narration with Latin names still counts as Chinese.
+    """
+    sample = "\n".join(text for text in texts if text.strip())
+    cjk = len(CJK_CHAR_PATTERN.findall(sample))
+    if cjk < 8:
+        return False
+    return cjk >= len(_LATIN_LETTER.findall(sample))
+
+
+def _store_speech_audio(segment, audio: bytes) -> None:
+    """Write WAV/MP3 bytes beside the PNG, removing any other-format sibling."""
+    suffix = ".wav" if audio.startswith(b"RIFF") else segment.audio_path.suffix
+    other_suffix = ".mp3" if suffix == ".wav" else ".wav"
+    segment.image_path.with_suffix(other_suffix).unlink(missing_ok=True)
+    segment.image_path.with_suffix(suffix).write_bytes(audio)
+    write_speech_sidecar(segment.image_path, segment.speech_text)
+
+
 async def _synthesize_speech(
     segments: list,
     *,
@@ -76,47 +109,89 @@ async def _synthesize_speech(
     api_key_override: str | None,
     tts_model_override: str | None,
     tts_voice_override: str | None,
+    force_tts: bool = False,
 ) -> None:
-    """Run TTS via MiniMax (Chinese-native, with optional voice cloning)."""
-    from src.core.minimax_tts import (
-        setup_cloned_voice,
-        synthesize_speech_parallel,
-    )
+    """Synthesize slide speech: OpenRouter for English, MiniMax for Chinese.
 
-    config = load_minimax_tts_config(
-        api_key_override=api_key_override,
-        tts_model_override=tts_model_override,
-        tts_voice_override=tts_voice_override,
-    )
-    if not config.api_key:
-        raise RuntimeError(
-            "MiniMax API key is required. Set MINIMAX_API_KEY, "
-            "[minimax] api_key in .env, or pass --api-key."
-        )
-
-    voice_id_to_use: str | None = voice_id
-    if reference_audio is not None:
-        click.echo("Cloning voice via MiniMax...")
-        voice_id_to_use = await setup_cloned_voice(config, reference_audio)
-        click.echo(f"Voice cloned: {voice_id_to_use}")
-
-    selected_voice = voice_id_to_use or config.tts_voice
-    click.echo(f"Using TTS model: {config.tts_model}, voice: {selected_voice}")
-
+    Only slides missing audio, with stale ``.speech.txt`` sidecars, or all
+    slides under ``--force-tts`` are synthesized. ``--tts-model`` pins one
+    provider for the whole run; otherwise the speech text chooses.
+    """
     pending = [
         (index, segment)
         for index, segment in enumerate(segments)
-        if segment.has_speech and not segment.audio_path.is_file()
+        if segment.has_speech
+        and (
+            force_tts
+            or speech_audio_is_stale(segment.image_path, segment.speech_text)
+        )
     ]
     if not pending:
         return
 
     texts = [segment.speech_text or "" for _, segment in pending]
-    results = await synthesize_speech_parallel(
+    if tts_model_override:
+        config = load_present_tts_config(
+            api_key_override=api_key_override,
+            tts_model_override=tts_model_override,
+            tts_voice_override=tts_voice_override,
+        )
+    elif narration_is_chinese(texts):
+        config = load_minimax_tts_config(
+            api_key_override=api_key_override,
+            tts_voice_override=tts_voice_override,
+        )
+    else:
+        config = load_openrouter_tts_config(
+            api_key_override=api_key_override,
+            tts_voice_override=tts_voice_override,
+        )
+    if isinstance(config, OpenRouterTtsConfig):
+        if reference_audio is not None or voice_id:
+            raise click.UsageError(
+                "Voice cloning flags are for MiniMax TTS models. "
+                "This model uses a studio voice via --voice."
+            )
+        if not config.api_key:
+            raise RuntimeError(
+                "OpenRouter API key is required. Set OPENROUTER_API_KEY, "
+                "[openrouter] api_key in .env, or pass --api-key."
+            )
+        from src.core.openrouter_tts import synthesize_speech_parallel
+
+        selected_voice = config.tts_voice
+        synthesize = synthesize_speech_parallel
+        synth_kwargs: dict = {}
+    else:
+        from src.core.minimax_tts import (
+            setup_cloned_voice,
+            synthesize_speech_parallel,
+        )
+
+        if not config.api_key:
+            raise RuntimeError(
+                "MiniMax API key is required. Set MINIMAX_API_KEY, "
+                "[minimax] api_key in .env, or pass --api-key."
+            )
+        voice_id_to_use: str | None = voice_id
+        if reference_audio is not None:
+            click.echo("Cloning voice via MiniMax...")
+            voice_id_to_use = await setup_cloned_voice(config, reference_audio)
+            click.echo(f"Voice cloned: {voice_id_to_use}")
+        selected_voice = voice_id_to_use or config.tts_voice
+        synthesize = synthesize_speech_parallel
+        synth_kwargs = {"voice_id": voice_id_to_use}
+
+    click.echo(
+        f"Synthesizing {len(pending)}/{len(segments)} slide(s) — "
+        f"Using TTS model: {config.tts_model}, voice: {selected_voice}"
+    )
+
+    results = await synthesize(
         config,
         texts,
-        voice_id=voice_id_to_use,
         desc="Speech synthesis",
+        **synth_kwargs,
     )
     if len(pending) != len(results):
         raise RuntimeError(
@@ -127,7 +202,47 @@ async def _synthesize_speech(
             raise RuntimeError(
                 f"TTS failed for slide {segment.slide_number}: {result}"
             ) from result
-        segment.audio_path.write_bytes(result)
+        _store_speech_audio(segment, result)
+
+
+def _format_mm_ss(seconds: float) -> str:
+    mins = int(seconds // 60)
+    secs = seconds - mins * 60
+    return f"{mins}:{secs:04.1f}"
+
+
+def _echo_duration_summary(
+    segments: list,
+    video_path: Path,
+    *,
+    silent_seconds: float,
+) -> None:
+    audio_total = 0.0
+    measured = 0
+    per_slide: list[str] = []
+    for segment in segments:
+        audio = existing_slide_audio(segment.image_path)
+        if audio is None:
+            dur = silent_seconds
+            audio_total += dur
+            per_slide.append(f"p{segment.slide_number:02d}={dur:.1f}s(silent)")
+        else:
+            dur = probe_duration_seconds(audio)
+            if dur is not None:
+                measured += 1
+                audio_total += dur
+                per_slide.append(f"p{segment.slide_number:02d}={dur:.2f}s")
+
+    if measured > 0:
+        click.echo("Slide audio durations: " + ", ".join(per_slide))
+        click.echo(
+            f"Total audio duration: {_format_mm_ss(audio_total)} ({audio_total:.2f}s)"
+        )
+    video_dur = probe_duration_seconds(video_path)
+    if video_dur is not None:
+        click.echo(
+            f"Video duration: {_format_mm_ss(video_dur)} ({video_dur:.2f}s)"
+        )
 
 
 def _run_narrate(
@@ -139,11 +254,12 @@ def _run_narrate(
     page: str | None,
     variant: str | None,
     api_key: str | None,
-    tts_model: str,
-    voice: str,
+    tts_model: str | None,
+    voice: str | None,
     reference_audio: Path | None,
     voice_id: str | None,
     mux_only: bool,
+    force_tts: bool,
     silent_seconds: float,
 ) -> None:
     if silent_seconds <= 0:
@@ -179,6 +295,7 @@ def _run_narrate(
                     api_key_override=api_key,
                     tts_model_override=tts_model,
                     tts_voice_override=voice,
+                    force_tts=force_tts,
                 )
             )
         except RuntimeError as exc:
@@ -199,6 +316,7 @@ def _run_narrate(
         f"Created {video_path.name} ({segment_count} slide(s)) in {work_dir.resolve()}"
     )
     click.echo(f"Video: {video_path.resolve()}")
+    _echo_duration_summary(segments, video_path, silent_seconds=silent_seconds)
     if reference_audio is not None and not mux_only:
         click.echo(
             f"Voice clone reference: {reference_audio.resolve()} (provider: MiniMax)"
@@ -246,22 +364,28 @@ def _run_narrate(
 )
 @click.option(
     "--api-key",
-    envvar="MINIMAX_API_KEY",
     default=None,
-    help="MiniMax API key for TTS (or MINIMAX_API_KEY / .env).",
+    help=(
+        "API key for the provider chosen for this script. English speech uses "
+        "OPENROUTER_API_KEY or [openrouter] api_key; Chinese speech uses "
+        "MINIMAX_API_KEY or [minimax] api_key."
+    ),
 )
 @click.option(
     "--tts-model",
-    default=DEFAULT_MINIMAX_TTS_MODEL,
-    show_default=True,
-    help="MiniMax TTS model slug.",
+    default=None,
+    help=(
+        "Force one TTS model for the whole run. Omit to use OpenRouter for English "
+        "speech and MiniMax for Chinese speech. A provider/model slug uses OpenRouter."
+    ),
 )
 @click.option(
     "--voice",
-    default=DEFAULT_MINIMAX_TTS_VOICE,
-    show_default=True,
+    default=None,
     help=(
-        "Voice identifier for the selected TTS model. "
+        "Voice for the provider chosen for this script. "
+        "OpenRouter defaults to Charon; MiniMax defaults to "
+        "Chinese (Mandarin)_Male_Announcer. "
         "Ignored when --voice-id is set; preset fallback when using --reference-audio."
     ),
 )
@@ -286,8 +410,16 @@ def _run_narrate(
     is_flag=True,
     default=False,
     help=(
-        "Skip TTS and mux existing slide_p##_v##.mp3 files next to PNGs "
+        "Skip TTS and mux existing slide_p##_v##.mp3/.wav files next to PNGs "
         "(no API calls)."
+    ),
+)
+@click.option(
+    "--force-tts",
+    is_flag=True,
+    default=False,
+    help=(
+        "Re-synthesize TTS for all slides even when matching audio already exists."
     ),
 )
 @click.option(
@@ -304,11 +436,12 @@ def main(
     page: str | None,
     variant: str | None,
     api_key: str | None,
-    tts_model: str,
-    voice: str,
+    tts_model: str | None,
+    voice: str | None,
     reference_audio: Path | None,
     voice_id: str | None,
     mux_only: bool,
+    force_tts: bool,
     silent_seconds: float,
 ) -> None:
     """Record slide images and script speech tags into a narrated MP4 video."""
@@ -336,6 +469,7 @@ def main(
         reference_audio=reference_audio,
         voice_id=voice_id,
         mux_only=mux_only,
+        force_tts=force_tts,
         silent_seconds=silent_seconds,
     )
 
