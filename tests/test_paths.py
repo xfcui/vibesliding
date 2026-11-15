@@ -89,7 +89,10 @@ def test_slides_pptx_path() -> None:
 
 def test_presentation_video_path() -> None:
     assert presentation_video_path(DEFAULT_WORK_DIR, "20260610_120000") == (
-        DEFAULT_WORK_DIR / "presentation_video_20260610_120000.mp4"
+        DEFAULT_WORK_DIR / "video_20260610.mp4"
+    )
+    assert presentation_video_path(DEFAULT_WORK_DIR, "20260831") == (
+        DEFAULT_WORK_DIR / "video_20260831.mp4"
     )
 
 

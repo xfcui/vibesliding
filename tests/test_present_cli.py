@@ -47,6 +47,42 @@ def test_narrate_mux_only(image_dir: Path, tmp_path: Path) -> None:
 
     assert result.exit_code == 0, result.output
     mock_build.assert_called_once()
+    assert mock_build.call_args.kwargs["pause_seconds"] == 0.6
+
+
+def test_narrate_pause_seconds_override(image_dir: Path, tmp_path: Path) -> None:
+    runner = CliRunner()
+    with patch("src.present.cli.build_presentation_video", return_value=1) as mock_build:
+        result = runner.invoke(
+            main,
+            [
+                "--output",
+                str(image_dir),
+                "--work",
+                str(tmp_path),
+                "--mux-only",
+                "--pause-seconds",
+                "0",
+            ],
+        )
+
+    assert result.exit_code == 0, result.output
+    assert mock_build.call_args.kwargs["pause_seconds"] == 0.0
+
+    rejected = runner.invoke(
+        main,
+        [
+            "--output",
+            str(image_dir),
+            "--work",
+            str(tmp_path),
+            "--mux-only",
+            "--pause-seconds",
+            "-1",
+        ],
+    )
+    assert rejected.exit_code != 0
+    assert "pause-seconds" in rejected.output
 
 
 def test_narrate_success(image_dir: Path, tmp_path: Path) -> None:
@@ -280,6 +316,7 @@ def test_narrate_chinese_speech_uses_minimax_when_both_configured(
     monkeypatch.setattr("src.core.config.DEFAULT_CONFIG_PATH", env)
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
     monkeypatch.delenv("OPENROUTER_TTS_MODEL", raising=False)
+    monkeypatch.delenv("OPENROUTER_TTS_VOICE", raising=False)
     monkeypatch.delenv("MINIMAX_API_KEY", raising=False)
     monkeypatch.delenv("MINIMAX_TTS_MODEL", raising=False)
     monkeypatch.delenv("MINIMAX_TTS_VOICE", raising=False)
@@ -314,6 +351,60 @@ def test_narrate_chinese_speech_uses_minimax_when_both_configured(
     config = mock_minimax.call_args.args[0]
     assert config.api_key == "mm-key"
     assert (image_dir / "slide_p01_v01.mp3").read_bytes() == b"fake-mp3"
+
+
+def test_narrate_chinese_deck_keeps_minimax_when_one_slide_is_edited(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    image_dir = tmp_path / "image_test"
+    image_dir.mkdir()
+    p1 = image_dir / "slide_p01_v01.png"
+    p2 = image_dir / "slide_p02_v01.png"
+    Image.new("RGB", (64, 36), color="red").save(p1)
+    Image.new("RGB", (64, 36), color="blue").save(p2)
+    chinese = "大家好，这项研究要解决深海同源酶在低温高压下失活的问题。"
+    (image_dir / "slide_p01_v01.mp3").write_bytes(b"old-mp3")
+    (image_dir / "slide_p01_v01.speech.txt").write_text(chinese, encoding="utf-8")
+    (image_dir / "slide_p02_v01.mp3").write_bytes(b"old-mp3-2")
+    (image_dir / "slide_p02_v01.speech.txt").write_text("Old line.", encoding="utf-8")
+
+    script = tmp_path / "script.md"
+    script.write_text(
+        "# Deck\n\n---\n\n## Slide 1: 封面\n"
+        f"[Speech: {chinese}]\n\n---\n\n"
+        "## Slide 2: Next\n[Speech: Next.]\n",
+        encoding="utf-8",
+    )
+    env = tmp_path / "present.env"
+    _both_providers_env(env)
+    monkeypatch.setattr("src.core.config.DEFAULT_CONFIG_PATH", env)
+    monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("OPENROUTER_TTS_MODEL", raising=False)
+    monkeypatch.delenv("OPENROUTER_TTS_VOICE", raising=False)
+    monkeypatch.delenv("MINIMAX_API_KEY", raising=False)
+    monkeypatch.delenv("MINIMAX_TTS_MODEL", raising=False)
+    monkeypatch.delenv("MINIMAX_TTS_VOICE", raising=False)
+    runner = CliRunner()
+    with (
+        patch("src.present.cli.build_presentation_video", return_value=2),
+        patch("src.core.openrouter_tts.synthesize_speech_parallel") as mock_openrouter,
+        patch(
+            "src.core.minimax_tts.synthesize_speech_parallel",
+            return_value=[b"new-mp3"],
+        ) as mock_minimax,
+    ):
+        result = runner.invoke(
+            main,
+            ["--output", str(image_dir), "--work", str(tmp_path), "--script", str(script)],
+        )
+
+    assert result.exit_code == 0, result.output
+    assert "Using TTS model: speech-2.8-hd" in result.output
+    mock_openrouter.assert_not_called()
+    mock_minimax.assert_called_once()
+    assert mock_minimax.call_args.args[1] == ["Next."]
+    assert p1.with_suffix(".mp3").read_bytes() == b"old-mp3"
+    assert p2.with_suffix(".mp3").read_bytes() == b"new-mp3"
 
 
 def test_narrate_uses_openrouter_tts_model_from_config(

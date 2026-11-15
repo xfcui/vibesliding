@@ -40,7 +40,7 @@ Source of truth for file naming lives in `src/core/paths.py`. Always cross-check
 - Image output dir: `work/image_YYYYMMDD_HHMMSS/` (prefix `IMAGE_DIR_PREFIX`)
 - Slide PNGs: `slide_p##_v##.png`, with `slide_p##_prompt.txt` sidecars in the same dir
 - PPTX goes to `--work` dir: `slides_YYYYMMDD.pptx` (slide images + speaker notes)
-- Presentation video: `work/presentation_video_YYYYMMDD_HHMMSS.mp4`
+- Presentation video: `work/video_YYYYMMDD.mp4`
 
 ## Update When
 

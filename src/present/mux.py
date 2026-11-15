@@ -15,6 +15,10 @@ OUTPUT_VIDEO_FILTER: Final[str] = (
     "pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1"
 )
 
+# Hold the current still in silence after narration, before the next slide.
+# The last slide gets no trailing pause.
+DEFAULT_SLIDE_PAUSE_SECONDS: Final[float] = 0.6
+
 
 class FfmpegNotFoundError(RuntimeError):
     """Raised when ffmpeg or ffprobe is not available on PATH."""
@@ -94,8 +98,16 @@ def render_slide_segment(
     audio_path: Path | None,
     silent_seconds: float,
     output_path: Path,
+    pause_seconds: float = 0.0,
 ) -> None:
-    """Render one still-image 1920x1080 slide segment to MP4."""
+    """Render one still-image 1920x1080 slide segment to MP4.
+
+    ``pause_seconds`` holds the still in silence after the narration (or after
+    a silent slide) so the next slide does not cut in on the last word.
+    """
+    if pause_seconds < 0:
+        raise ValueError("pause_seconds must be 0 or greater")
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     # Uniform 1920x1080 video and stereo 44.1 kHz AAC audio across segments
@@ -103,8 +115,8 @@ def render_slide_segment(
     if audio_path is not None and audio_path.is_file():
         # -shortest leaves the looped still running past the audio, so the
         # container is longer than the narration. Cut to the audio duration
-        # and do not time-stretch.
-        duration = audio_duration_seconds(audio_path)
+        # plus the between-slide hold, and do not time-stretch.
+        duration = audio_duration_seconds(audio_path) + pause_seconds
         cmd: list[str] = [
             ffmpeg,
             "-y",
@@ -120,29 +132,36 @@ def render_slide_segment(
             "0:v:0",
             "-map",
             "1:a:0",
-            "-c:v",
-            "libx264",
-            "-tune",
-            "stillimage",
-            "-pix_fmt",
-            "yuv420p",
-            "-vf",
-            OUTPUT_VIDEO_FILTER,
-            "-c:a",
-            "aac",
-            "-b:a",
-            "192k",
-            "-ac",
-            "2",
-            "-ar",
-            "44100",
-            "-t",
-            f"{duration:.3f}",
-            str(output_path),
         ]
+        if pause_seconds > 0:
+            cmd.extend(["-af", f"apad=whole_dur={duration:.3f}"])
+        cmd.extend(
+            [
+                "-c:v",
+                "libx264",
+                "-tune",
+                "stillimage",
+                "-pix_fmt",
+                "yuv420p",
+                "-vf",
+                OUTPUT_VIDEO_FILTER,
+                "-c:a",
+                "aac",
+                "-b:a",
+                "192k",
+                "-ac",
+                "2",
+                "-ar",
+                "44100",
+                "-t",
+                f"{duration:.3f}",
+                str(output_path),
+            ]
+        )
     else:
         # Silent slide: generate a silent audio track of identical format
         # to ensure perfect concatenation stream matching.
+        duration = silent_seconds + pause_seconds
         cmd = [
             ffmpeg,
             "-y",
@@ -157,7 +176,7 @@ def render_slide_segment(
             "-i",
             "anullsrc=channel_layout=stereo:sample_rate=44100",
             "-t",
-            f"{silent_seconds:.3f}",
+            f"{duration:.3f}",
             "-c:v",
             "libx264",
             "-tune",
@@ -235,17 +254,23 @@ def build_presentation_video(
     output_path: Path,
     *,
     silent_seconds: float = 3.0,
+    pause_seconds: float = DEFAULT_SLIDE_PAUSE_SECONDS,
 ) -> int:
     """Mux slide segments into a single narrated MP4.
 
     Each segment uses a sibling ``.mp3`` or ``.wav`` when that file exists;
     otherwise the slide is shown for ``silent_seconds`` with a silent audio track.
+    Every slide except the last holds for ``pause_seconds`` of silence after
+    its narration so the cut to the next slide is not immediate.
     """
     if not segments:
         raise ValueError("At least one slide segment is required")
+    if pause_seconds < 0:
+        raise ValueError("pause_seconds must be 0 or greater")
 
     ffmpeg = resolve_ffmpeg()
     rendered: list[Path] = []
+    last_index = len(segments) - 1
 
     with tempfile.TemporaryDirectory(prefix="vibesliding_present_") as tmp_dir:
         tmp = Path(tmp_dir)
@@ -258,6 +283,7 @@ def build_presentation_video(
                 audio_path=audio_path,
                 silent_seconds=silent_seconds,
                 output_path=segment_path,
+                pause_seconds=0.0 if index == last_index else pause_seconds,
             )
             rendered.append(segment_path)
 

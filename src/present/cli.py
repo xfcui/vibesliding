@@ -26,7 +26,11 @@ from src.core.paths import (
     timestamp_from_image_dir,
     timestamp_slug,
 )
-from src.present.mux import build_presentation_video, probe_duration_seconds
+from src.present.mux import (
+    DEFAULT_SLIDE_PAUSE_SECONDS,
+    build_presentation_video,
+    probe_duration_seconds,
+)
 from src.present.segments import (
     collect_slide_segments,
     existing_slide_audio,
@@ -115,7 +119,8 @@ async def _synthesize_speech(
 
     Only slides missing audio, with stale ``.speech.txt`` sidecars, or all
     slides under ``--force-tts`` are synthesized. ``--tts-model`` pins one
-    provider for the whole run; otherwise the speech text chooses.
+    provider for the whole run; otherwise the speech of the whole script
+    chooses, including when only some slides are re-synthesized.
     """
     pending = [
         (index, segment)
@@ -130,13 +135,16 @@ async def _synthesize_speech(
         return
 
     texts = [segment.speech_text or "" for _, segment in pending]
+    deck_speech = [
+        segment.speech_text or "" for segment in segments if segment.has_speech
+    ]
     if tts_model_override:
         config = load_present_tts_config(
             api_key_override=api_key_override,
             tts_model_override=tts_model_override,
             tts_voice_override=tts_voice_override,
         )
-    elif narration_is_chinese(texts):
+    elif narration_is_chinese(deck_speech or texts):
         config = load_minimax_tts_config(
             api_key_override=api_key_override,
             tts_voice_override=tts_voice_override,
@@ -216,6 +224,7 @@ def _echo_duration_summary(
     video_path: Path,
     *,
     silent_seconds: float,
+    pause_seconds: float,
 ) -> None:
     audio_total = 0.0
     measured = 0
@@ -233,11 +242,22 @@ def _echo_duration_summary(
                 audio_total += dur
                 per_slide.append(f"p{segment.slide_number:02d}={dur:.2f}s")
 
+    gaps = max(len(segments) - 1, 0)
+    pause_total = gaps * pause_seconds
     if measured > 0:
         click.echo("Slide audio durations: " + ", ".join(per_slide))
         click.echo(
             f"Total audio duration: {_format_mm_ss(audio_total)} ({audio_total:.2f}s)"
         )
+        if pause_total > 0:
+            click.echo(
+                f"Pauses between slides: {gaps} × {pause_seconds:.2f}s "
+                f"= {pause_total:.2f}s (none after the last slide)"
+            )
+            expected = audio_total + pause_total
+            click.echo(
+                f"Expected video duration: {_format_mm_ss(expected)} ({expected:.2f}s)"
+            )
     video_dur = probe_duration_seconds(video_path)
     if video_dur is not None:
         click.echo(
@@ -261,9 +281,12 @@ def _run_narrate(
     mux_only: bool,
     force_tts: bool,
     silent_seconds: float,
+    pause_seconds: float,
 ) -> None:
     if silent_seconds <= 0:
         raise click.UsageError("--silent-seconds must be greater than 0.")
+    if pause_seconds < 0:
+        raise click.UsageError("--pause-seconds must be 0 or greater.")
 
     if not image_dir.is_dir():
         raise click.UsageError(f"Image directory not found: {image_dir.resolve()}")
@@ -308,6 +331,7 @@ def _run_narrate(
             segments,
             video_path,
             silent_seconds=silent_seconds,
+            pause_seconds=pause_seconds,
         )
     except Exception as exc:
         raise click.ClickException(f"Failed to build narrated video: {exc}") from exc
@@ -316,7 +340,12 @@ def _run_narrate(
         f"Created {video_path.name} ({segment_count} slide(s)) in {work_dir.resolve()}"
     )
     click.echo(f"Video: {video_path.resolve()}")
-    _echo_duration_summary(segments, video_path, silent_seconds=silent_seconds)
+    _echo_duration_summary(
+        segments,
+        video_path,
+        silent_seconds=silent_seconds,
+        pause_seconds=pause_seconds,
+    )
     if reference_audio is not None and not mux_only:
         click.echo(
             f"Voice clone reference: {reference_audio.resolve()} (provider: MiniMax)"
@@ -330,7 +359,7 @@ def _run_narrate(
     type=click.Path(path_type=Path),
     default=DEFAULT_WORK_DIR,
     show_default=True,
-    help="Work directory for presentation_video_*.mp4 output.",
+    help="Work directory for video_YYYYMMDD.mp4 output.",
 )
 @click.option(
     "--script",
@@ -429,6 +458,16 @@ def _run_narrate(
     show_default=True,
     help="Duration for slides without speech or missing audio.",
 )
+@click.option(
+    "--pause-seconds",
+    type=float,
+    default=DEFAULT_SLIDE_PAUSE_SECONDS,
+    show_default=True,
+    help=(
+        "Silence between slides, holding the current still before the cut. "
+        "The last slide has no trailing pause. Use 0 for hard cuts."
+    ),
+)
 def main(
     work_dir: Path,
     script_path: Path,
@@ -443,6 +482,7 @@ def main(
     mux_only: bool,
     force_tts: bool,
     silent_seconds: float,
+    pause_seconds: float,
 ) -> None:
     """Record slide images and script speech tags into a narrated MP4 video."""
     if reference_audio is not None and voice_id:
@@ -471,6 +511,7 @@ def main(
         mux_only=mux_only,
         force_tts=force_tts,
         silent_seconds=silent_seconds,
+        pause_seconds=pause_seconds,
     )
 
 

@@ -140,9 +140,59 @@ def test_render_slide_segment_matches_audio_duration(tmp_path: Path) -> None:
     cmd = mock_run.call_args.args[0]
     assert "-t" in cmd
     assert "23.580" in cmd
+    assert "apad" not in cmd
     assert "-shortest" not in cmd
     assert "atempo" not in cmd
     assert "setpts" not in "".join(cmd)
+
+
+def test_render_slide_segment_holds_pause_after_audio(tmp_path: Path) -> None:
+    image_path = tmp_path / "slide.png"
+    audio_path = tmp_path / "slide.mp3"
+    Image.new("RGB", (64, 36), color="green").save(image_path)
+    audio_path.write_bytes(b"fake")
+    output_path = tmp_path / "segment.mp4"
+
+    with (
+        patch("src.present.mux.audio_duration_seconds", return_value=23.58),
+        patch("src.present.mux.subprocess.run") as mock_run,
+    ):
+        mock_run.return_value.returncode = 0
+        render_slide_segment(
+            "ffmpeg",
+            image_path=image_path,
+            audio_path=audio_path,
+            silent_seconds=2.5,
+            output_path=output_path,
+            pause_seconds=0.5,
+        )
+
+    cmd = mock_run.call_args.args[0]
+    assert "24.080" in cmd
+    assert "apad=whole_dur=24.080" in cmd
+    assert "atempo" not in cmd
+    assert "setpts" not in "".join(cmd)
+
+
+def test_render_slide_segment_extends_silent_hold(tmp_path: Path) -> None:
+    image_path = tmp_path / "slide.png"
+    Image.new("RGB", (64, 36), color="green").save(image_path)
+    output_path = tmp_path / "segment.mp4"
+
+    with patch("src.present.mux.subprocess.run") as mock_run:
+        mock_run.return_value.returncode = 0
+        render_slide_segment(
+            "ffmpeg",
+            image_path=image_path,
+            audio_path=None,
+            silent_seconds=2.5,
+            output_path=output_path,
+            pause_seconds=0.5,
+        )
+
+    cmd = mock_run.call_args.args[0]
+    assert "3.000" in cmd
+    assert "apad" not in cmd
 
 
 def test_concat_video_segments_invokes_ffmpeg(tmp_path: Path) -> None:
@@ -195,4 +245,22 @@ def test_build_presentation_video(tmp_path: Path) -> None:
 
     assert count == 1
     assert mock_render.call_count == 1
+    assert mock_render.call_args.kwargs["pause_seconds"] == 0.0
     mock_concat.assert_called_once()
+
+
+def test_build_presentation_video_pauses_between_slides(tmp_path: Path) -> None:
+    Image.new("RGB", (64, 36), color="red").save(tmp_path / "slide_p01_v01.png")
+    Image.new("RGB", (64, 36), color="blue").save(tmp_path / "slide_p02_v01.png")
+    segments = collect_slide_segments(tmp_path, OUTLINE)
+    output_path = tmp_path / "deck.mp4"
+
+    with (
+        patch("src.present.mux.resolve_ffmpeg", return_value="ffmpeg"),
+        patch("src.present.mux.render_slide_segment") as mock_render,
+        patch("src.present.mux.concat_video_segments"),
+    ):
+        build_presentation_video(segments, output_path, silent_seconds=3.0, pause_seconds=0.5)
+
+    pauses = [call.kwargs["pause_seconds"] for call in mock_render.call_args_list]
+    assert pauses == [0.5, 0.0]

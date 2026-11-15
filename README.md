@@ -53,7 +53,7 @@ python3 -m src.present.cli --output work/image_YYYYMMDD_HHMMSS
 
 Then **curate** (delete variants you don't love) and **polish** (`--page` to regenerate individual slides).
 
-> 💡 Plan writes `facts.md` (one `- **F1 Name.** fact — citation` bullet per fact), `plan_N.md` (content slides use `General Topic: Specific Topic` titles, one `- Message:` claim, and `Evidence:` IDs, with optional `Target duration` / `Content speech` / `Non-content speech` timing headers), and `design_brief.md`; `src.plan.cli` also checks that `Section: k/total` lines match the roadmap (`2–6` sections) and that every cited ID exists in `facts.md`. Write requires `facts.md` (and reads `design_brief.md` when present for academic/general style and language cues), sends each slide its cited facts plus the most related others, expands each slide into `- **Message:**` + 5 proof bullets in parallel, saves prompts under `work/write_prompts/`, and checks structure, page numbers (`Slide number: N` on content slides only, never a total), text/visual balance (content slides within a 0.85-1.35 text-to-visual ratio; cover, roadmap, and ending slides more visual than text), and calibrated `1.0x` speech duration. Design writes five plates under `work/style/` (`style_base_noncontent.png`, `style_base_content.png`, `style_cover.png`, `style_transition.png`, `style_content.png`), each with a `*_prompt.txt` sidecar. Render routes plates by slide role on the full deck, then applies `--page`, and writes images to `work/image_YYYYMMDD_HHMMSS/` plus a PPTX in `work/`. Present synthesizes audio incrementally via `.speech.txt` sidecars and muxes `1920×1080` MP4 at `1.0x` speed into `presentation_video_YYYYMMDD_HHMMSS.mp4` (install [ffmpeg](https://ffmpeg.org/download.html) first).
+> 💡 Plan writes `facts.md` (one `- **F1 Name.** fact — citation` bullet per fact), `plan_N.md` (content slides use `General Topic: Specific Topic` titles, one `- Message:` claim, and `Evidence:` IDs, with optional `Target duration` / `Content speech` / `Non-content speech` timing headers), and `design_brief.md`; `src.plan.cli` also checks that `Section: k/total` lines match the roadmap (`2–6` sections) and that every cited ID exists in `facts.md`. Write requires `facts.md` (and reads `design_brief.md` when present for academic/general style and language cues), sends each slide its cited facts plus the most related others, expands each slide into `- **Message:**` + 5 proof bullets in parallel, saves prompts under `work/write_prompts/`, and checks structure, page numbers (`Slide number: N` on content slides only, never a total), text/visual balance (content slides within a 0.85-1.35 text-to-visual ratio; cover, roadmap, and ending slides more visual than text), and calibrated `1.0x` speech duration. Design writes five plates under `work/style/` (`style_base_noncontent.png`, `style_base_content.png`, `style_cover.png`, `style_transition.png`, `style_content.png`), each with a `*_prompt.txt` sidecar. Render routes plates by slide role on the full deck, then applies `--page`, and writes images to `work/image_YYYYMMDD_HHMMSS/` plus a PPTX in `work/`. Present synthesizes audio incrementally via `.speech.txt` sidecars and muxes `1920×1080` MP4 at `1.0x` speed into `video_YYYYMMDD.mp4`, holding each slide except the last for `0.5s` of silence before the next cut (install [ffmpeg](https://ffmpeg.org/download.html) first).
 
 ## Usage Examples
 
@@ -156,10 +156,11 @@ python3 -m src.present.cli --output work/image_20260520_220006 --mux-only
 | `--mux-only` | Skip TTS; mux existing `slide_p##_v##.wav` or `.mp3` files (no API calls) |
 | `--force-tts` | Re-synthesize TTS for all slides even when matching audio already exists |
 | `--silent-seconds` | Duration for slides without speech (default: `3.0`) |
+| `--pause-seconds` | Silence between slides, holding the current still before the cut. The last slide has no trailing pause. Use `0` for hard cuts (default: `0.6`) |
 
 > **Prerequisite:** [ffmpeg](https://ffmpeg.org/download.html) and `ffprobe` must be on your PATH.
 >
-> **Voice & Incremental Timing:** English speech uses `[openrouter] tts_model` (`.env.example`: `google/gemini-3.8-flash-tts`, voice `Charon`) and writes `slide_p##_v##.wav`. Chinese speech uses `[minimax] tts_model` (`speech-2.8-hd`, voice `Chinese (Mandarin)_Male_Announcer`) and writes `slide_p##_v##.mp3`. Each synthesized slide writes a `slide_p##_v##.speech.txt` sidecar so editing `[Speech:]` re-synthesizes only changed slides, muxed natively to `1920×1080` MP4 at `1.0x` speed. `--reference-audio` clones a MiniMax voice and applies only to Chinese speech, or when `--tts-model` pins a MiniMax slug.
+> **Voice & timing:** English speech uses `[openrouter] tts_model` (`.env.example`: `google/gemini-3.8-flash-tts`, voice `Charon`) and writes `slide_p##_v##.wav`. Chinese speech uses `[minimax] tts_model` (`speech-2.8-hd`, voice `Chinese (Mandarin)_Male_Announcer`) and writes `slide_p##_v##.mp3`. `src.present.cli` synthesizes one clip per slide and writes a `slide_p##_v##.speech.txt` sidecar so a changed `[Speech:]` re-synthesizes only that slide. The mux is native `1920×1080` MP4 at `1.0x` with a `0.6s` silent hold between slides (`--pause-seconds`; none after the last slide). `--reference-audio` clones a MiniMax voice and applies to Chinese speech, or when `--tts-model` pins a MiniMax slug.
 
 ## Input/Output
 
@@ -184,7 +185,7 @@ work/
 │   └── style_candidates/
 ├── image_YYYYMMDD_HHMMSS/                     # render output (slide PNGs)
 ├── slides_YYYYMMDD.pptx                       # slide images + speaker notes
-└── presentation_video_YYYYMMDD_HHMMSS.mp4     # narrated slide video
+└── video_YYYYMMDD.mp4     # narrated slide video
 ```
 
 ### Outline Format
@@ -234,12 +235,12 @@ work/
 │   ├── slide_p01_prompt.txt           # exact prompt used for slide 1
 │   ├── slide_p01_v01.png              # Slide 1, variant 1
 │   ├── slide_p01_v01.wav              # OpenRouter TTS audio (after present)
-│   ├── slide_p01_v01.mp3              # MiniMax TTS audio (after present)
+│   ├── slide_p01_v01.wav              # TTS audio (after present)
 │   ├── slide_p01_v01.speech.txt       # synthesized speech snapshot (after present)
 │   ├── slide_p01_v02.png              # Slide 1, variant 2
 │   └── slide_p02_v01.png              # Slide 2, variant 1
 ├── slides_YYYYMMDD.pptx                      # all slides + speaker notes in one deck
-└── presentation_video_YYYYMMDD_HHMMSS.mp4    # narrated MP4
+└── video_YYYYMMDD.mp4    # narrated MP4
 ```
 
 ## Configuration

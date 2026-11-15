@@ -22,7 +22,7 @@ STYLE_IMAGE_EXTENSIONS = frozenset({".png", ".jpg", ".jpeg", ".webp"})
 IMAGE_DIR_PREFIX = "image_"
 OUTPUT_DIR_PREFIX = IMAGE_DIR_PREFIX
 SLIDES_PREFIX = "slides_"
-PRESENTATION_VIDEO_PREFIX = "presentation_video_"
+PRESENTATION_VIDEO_PREFIX = "video_"
 TIMESTAMP_FORMAT = "%Y%m%d_%H%M%S"
 DATE_SLUG_LENGTH = 8
 
@@ -76,7 +76,7 @@ def slides_pptx_path(work_dir: Path, timestamp: str) -> Path:
 
 
 def presentation_video_path(work_dir: Path, timestamp: str) -> Path:
-    return work_dir / f"{PRESENTATION_VIDEO_PREFIX}{timestamp}.mp4"
+    return work_dir / f"{PRESENTATION_VIDEO_PREFIX}{date_slug(timestamp)}.mp4"
 
 
 def timestamp_from_image_dir(path: Path) -> str | None:
