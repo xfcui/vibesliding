@@ -58,6 +58,9 @@ QUALITY_FOR_IMAGE_SIZE: Final[dict[str, str]] = {
     "4K": "xhigh",
 }
 DEFAULT_IMAGE_QUALITY: Final[str] = "high"
+# Planning effort for models that accept it (OpenAI gpt-image-2.6). Sent only
+# when the endpoint lists ``complexity`` as an allowed passthrough parameter.
+DEFAULT_IMAGE_COMPLEXITY: Final[str] = "high"
 
 
 class ImagePrompt(NamedTuple):
@@ -358,16 +361,31 @@ def _raise_for_http_status(response: httpx.Response) -> None:
         ) from None
 
 
-def _supported_parameter_names(payload: dict[str, Any]) -> frozenset[str]:
-    """Union of ``supported_parameters`` keys across Image API endpoint records."""
+def _image_endpoint_capabilities(
+    payload: dict[str, Any],
+) -> tuple[frozenset[str], dict[str, frozenset[str]]]:
+    """Supported request fields, plus passthrough keys keyed by provider slug."""
     names: set[str] = set()
+    passthrough: dict[str, set[str]] = {}
     for endpoint in payload.get("endpoints") or []:
         if not isinstance(endpoint, dict):
             continue
         params = endpoint.get("supported_parameters") or {}
         if isinstance(params, dict):
             names.update(str(key) for key in params)
-    return frozenset(names)
+        slug = endpoint.get("provider_slug")
+        allowed = endpoint.get("allowed_passthrough_parameters") or []
+        if isinstance(slug, str) and slug.strip() and isinstance(allowed, list):
+            keys = passthrough.setdefault(slug, set())
+            keys.update(str(item) for item in allowed if isinstance(item, str))
+    return frozenset(names), {
+        slug: frozenset(keys) for slug, keys in passthrough.items()
+    }
+
+
+def _supported_parameter_names(payload: dict[str, Any]) -> frozenset[str]:
+    """Union of ``supported_parameters`` keys across Image API endpoint records."""
+    return _image_endpoint_capabilities(payload)[0]
 
 
 def _coerce_image_prompt(
@@ -456,6 +474,7 @@ class OpenRouterClient(_BaseImageClient):
         management_api_key: str | None = None,
         min_request_interval: float = DEFAULT_MIN_REQUEST_INTERVAL,
         supported_parameters: frozenset[str] | None = None,
+        passthrough_parameters: dict[str, frozenset[str]] | None = None,
     ) -> None:
         super().__init__(
             max_concurrent=max_concurrent,
@@ -466,6 +485,9 @@ class OpenRouterClient(_BaseImageClient):
         self._management_api_key = (management_api_key or "").strip() or None
         self._model = model
         self._supported_parameters = supported_parameters
+        self._passthrough_parameters: dict[str, frozenset[str]] = dict(
+            passthrough_parameters or {}
+        )
         self._capabilities_lock: asyncio.Lock | None = None
 
     def _build_messages(
@@ -578,7 +600,23 @@ class OpenRouterClient(_BaseImageClient):
                 }
                 for image_bytes in reference_images
             ]
+        self._apply_default_complexity(payload)
         return payload
+
+    def _apply_default_complexity(self, payload: dict[str, Any]) -> None:
+        """Set planning complexity when the provider accepts that passthrough.
+
+        OpenRouter forwards these under ``provider.options[provider_slug]``
+        and rejects unknown top-level fields. Models that do not list
+        ``complexity`` are left unchanged.
+        """
+        options = {
+            slug: {"complexity": DEFAULT_IMAGE_COMPLEXITY}
+            for slug, allowed in self._passthrough_parameters.items()
+            if "complexity" in allowed
+        }
+        if options:
+            payload["provider"] = {"options": options}
 
     async def _resolve_supported_parameters(
         self, client: httpx.AsyncClient
@@ -597,7 +635,7 @@ class OpenRouterClient(_BaseImageClient):
                     headers={"Authorization": f"Bearer {self.api_key}"},
                 )
                 response.raise_for_status()
-                names = _supported_parameter_names(response.json())
+                names, passthrough = _image_endpoint_capabilities(response.json())
             except Exception as exc:
                 logger.warning(
                     "Could not load Image API capabilities for %s; "
@@ -607,6 +645,7 @@ class OpenRouterClient(_BaseImageClient):
                 )
                 return None
             self._supported_parameters = names
+            self._passthrough_parameters = passthrough
             return names
 
     async def fetch_credits(self) -> CreditsFetchOutcome:

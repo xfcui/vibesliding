@@ -255,7 +255,7 @@ Copy `.env.example` → `.env` and fill in your keys. INI-style sections:
 | `[minimax]` | Present (+ text/image when it is the active provider) | `api_key`, `img_model`, `txt_model`, `use_proxy`, optional `tts_model`, `tts_voice` |
 
 - **Write** → `txt_model` from the active `provider` section (falls back across `[openrouter]`, `[volcengine]`, `[minimax]`)
-- **Design / Render** → `img_model` from the active `provider` (`src.design.cli` + `src.render.cli`); OpenRouter image calls go through the unified Image API (`POST /v1/images`), so image-only models such as `openai/gpt-image-2.5-sunburst` work alongside chat-style ones like `google/gemini-3-pro-image-preview`
+- **Design / Render** → `img_model` from the active `provider` (`src.design.cli` + `src.render.cli`); OpenRouter image calls go through the unified Image API (`POST /v1/images`), so image-only models such as `openai/gpt-image-2.5-sunburst` work alongside chat-style ones like `google/gemini-3-pro-image-preview`. When the endpoint lists `complexity` as a passthrough, requests set it to `high`
 - **Present** → English `[Speech:]` text uses `[openrouter] tts_model` via OpenRouter `POST /api/v1/audio/speech` (`.env.example`: `google/gemini-3.8-flash-tts`, voice `Charon`, audio saved as WAV). Chinese speech uses MiniMax TTS (`speech-2.8-hd`, `Chinese (Mandarin)_Male_Announcer`, audio saved as MP3) with optional voice cloning. `--tts-model` pins one provider for the run; a `provider/model` slug stays on OpenRouter
 - Global `proxy` applies when a section's `use_proxy = true`; section-level `proxy` overrides are still supported
 - `ark_api_key` in the preamble aliases `[volcengine] api_key`

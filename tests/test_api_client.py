@@ -13,6 +13,7 @@ from src.core.api_client import (
     _image_timeout,
     _is_retryable_exception,
     _merge_prompt_parts,
+    _image_endpoint_capabilities,
     _supported_parameter_names,
 )
 
@@ -200,6 +201,25 @@ def test_image_payload_omits_resolution_for_openai_quality_models() -> None:
     assert payload["quality"] == "high"
     assert payload["n"] == 1
     assert "resolution" not in payload
+    assert "provider" not in payload
+
+
+def test_image_payload_sets_high_complexity_when_provider_allows_it() -> None:
+    client = OpenRouterClient(
+        api_key="fake-key",
+        model="openai/gpt-image-2.6-sunburst",
+        supported_parameters=frozenset({"aspect_ratio", "quality", "n"}),
+        passthrough_parameters={"openai": frozenset({"moderation", "complexity"})},
+    )
+    payload = client._build_image_payload(
+        "a slide",
+        None,
+        None,
+        image_size="2K",
+        supported=client._supported_parameters,
+    )
+    assert payload["quality"] == "high"
+    assert payload["provider"] == {"options": {"openai": {"complexity": "high"}}}
 
 
 def test_image_payload_omits_resolution_when_capabilities_unknown() -> None:
@@ -209,7 +229,24 @@ def test_image_payload_omits_resolution_when_capabilities_unknown() -> None:
     )
     assert "resolution" not in payload
     assert "quality" not in payload
+    assert "provider" not in payload
     assert payload["aspect_ratio"] == "16:9"
+
+
+def test_image_endpoint_capabilities_reads_complexity_passthrough() -> None:
+    supported, passthrough = _image_endpoint_capabilities(
+        {
+            "endpoints": [
+                {
+                    "provider_slug": "openai",
+                    "supported_parameters": {"quality": {}},
+                    "allowed_passthrough_parameters": ["moderation", "complexity"],
+                }
+            ]
+        }
+    )
+    assert supported == frozenset({"quality"})
+    assert passthrough == {"openai": frozenset({"moderation", "complexity"})}
 
 
 def test_supported_parameter_names_unions_endpoints() -> None:
@@ -269,6 +306,46 @@ async def test_generate_single_image_uses_model_capabilities(
     sent = json.loads(route.calls[0].request.content)
     assert sent["quality"] == "high"
     assert "resolution" not in sent
+    assert "provider" not in sent
+
+
+@pytest.mark.asyncio
+async def test_generate_single_image_sends_high_complexity(
+    mock_api_response, mock_image_bytes, respx_mock
+) -> None:
+    client = OpenRouterClient(api_key="fake-key", model="openai/gpt-image-2.6-sunburst")
+    respx_mock.get(
+        f"{client.BASE_URL}/images/models/openai/gpt-image-2.6-sunburst/endpoints"
+    ).mock(
+        return_value=httpx.Response(
+            200,
+            json={
+                "endpoints": [
+                    {
+                        "provider_slug": "openai",
+                        "supported_parameters": {
+                            "aspect_ratio": {"type": "enum", "values": ["16:9"]},
+                            "quality": {"type": "enum", "values": ["high"]},
+                        },
+                        "allowed_passthrough_parameters": ["moderation", "complexity"],
+                    }
+                ]
+            },
+        )
+    )
+    route = respx_mock.post(f"{client.BASE_URL}/images").mock(
+        return_value=httpx.Response(200, json=mock_api_response)
+    )
+
+    async with httpx.AsyncClient() as http_client:
+        result = await client._generate_single_image(
+            http_client, prompt="test prompt", image_size="2K"
+        )
+
+    assert result == mock_image_bytes
+    sent = json.loads(route.calls[0].request.content)
+    assert sent["quality"] == "high"
+    assert sent["provider"] == {"options": {"openai": {"complexity": "high"}}}
 
 
 @pytest.mark.asyncio
